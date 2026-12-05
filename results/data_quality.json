@@ -1,0 +1,14 @@
+{
+  "raw_rows": 59926,
+  "raw_columns": 109,
+  "clean_rows": 59402,
+  "duplicates_removed": 519,
+  "models": 81,
+  "models_latest_snapshot": 61,
+  "first_date": "2025-09-10",
+  "latest_date": "2026-11-18",
+  "frozen_from": "2026-05-19",
+  "live_end": "2026-05-18",
+  "live_rows": 41694,
+  "frozen_rows": 17708
+}

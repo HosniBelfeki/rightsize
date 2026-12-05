@@ -1,0 +1,5 @@
+method,kind,mae_log,median_abs_error_pct,coverage_pct,mean_margin_pct,median_margin_pct
+Last value (persistence),point,0.09101583962719616,5.1017653822280025,,,
+14-day average,point,0.10072626614129934,5.515684300638082,,,
+Constant safety margin,upper bound,,,87.37830913748932,13.129204121255936,14.884147678313713
+DriftGuard P90,upper bound,,,87.19612866495872,13.538195781619953,9.79812146176564

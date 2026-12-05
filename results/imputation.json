@@ -1,0 +1,7 @@
+{
+  "snapshot": "2026-05-18",
+  "mae_imputer_points": 6.654909493021095,
+  "mae_column_mean_points": 15.675668256777705,
+  "error_reduction_pct": 57.54624693499937,
+  "held_out_cells": 2806
+}
