@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Data: the raw CSV is 75 MB; the repository ships a compressed Parquet copy instead
+data/master_environmental_dataset.csv
+data/processed/
+
+# Generated model (rebuilt by the pipeline)
+models/*.joblib
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Secrets
+.env
+
+# Office lock files
+~$*

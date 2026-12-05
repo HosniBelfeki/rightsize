@@ -1,0 +1,19 @@
+[project]
+name = "rightsize"
+version = "1.0.0"
+description = "Right-size every AI request: pick the LLM configuration with the smallest footprint that meets your quality and speed needs."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501", "B008", "B905"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::UserWarning", "ignore::DeprecationWarning"]
