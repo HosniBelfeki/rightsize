@@ -1,0 +1,160 @@
+# RightSize
+
+**Right-size every AI request.** RightSize recommends, for each task, the LLM configuration (model and reasoning effort) with the smallest environmental footprint that still meets the user's quality and speed requirements, and keeps that recommendation up to date as footprints drift.
+
+It works on `master_environmental_dataset.csv`: daily snapshots (September 2025 to November 2026) of 82 commercial language models from 8 providers, with their benchmark scores, speed, and estimated energy, carbon and water footprint per query.
+
+| | |
+|---|---|
+| **Problem** | Teams default to the biggest model at the highest reasoning effort for every request. In the dataset, GPT-5 (high) uses 21.7 Wh per answer and GPT-5 mini (medium) 2.9 Wh, for an Intelligence Index of 45 vs 39. |
+| **Users** | Team leads and CTOs who set AI usage policy, developers who pick a model per feature, sustainability and finance teams who report AI's footprint. |
+| **Decision** | Which model, at which reasoning effort, for which task, under which quality, latency and footprint limits. |
+| **Result** | In a walk-forward backtest over 29 weeks and 8 tasks: **59% less CO₂** than always using the best model per task, at **95% of its quality**, with **zero** decisions below the 90% quality floor, within **2%** of a hindsight oracle. |
+
+## Results
+
+Walk-forward backtest: every week, each policy picks one model per task using only the data available that day; the choice is scored on the real footprint of the following week. Constraints: quality floor 90% of the best usable model, first token within 30 s, Medium answers (1,000 tokens), carbon. Period: October 2025 to May 2026 (the fresh part of the dataset, see [Data quality](#data-quality-finding)).
+
+| Policy | CO₂ avoided | Worst week | Quality vs best | Decisions below floor | Weeks above plan |
+|---|---|---|---|---|---|
+| Best model per task (baseline) | 0% | 0% | 100% | 0% | |
+| One flagship for everything | 17.0% | **−45.5%** | 93.3% | 23.2% | 68.1% |
+| RightSize, chosen once | 48.9% | 29.4% | 92.7% | 18.3% | 40.4% |
+| RightSize, weekly (latest value) | 59.5% | 39.2% | 94.7% | 0% | 54.3% |
+| **RightSize, weekly (DriftGuard P90)** | **59.3%** | **40.8%** | **94.7%** | **0%** | **14.4%** |
+| Hindsight oracle (upper bound) | 60.0% | 40.9% | 94.6% | 0% | |
+
+What this shows:
+
+- **Weekly refresh matters.** A choice made once saves less and breaks the quality floor in 18% of decisions as better models arrive.
+- **One flagship is not enough.** It saves 17% on average, but in its worst week it emits 45% *more* than the baseline.
+- **DriftGuard makes plans reliable.** Same savings, but the real footprint exceeds the planned one in 14% of weeks instead of 54%.
+- **The result holds under other settings.** Savings range from 19% (quality floor 95%) to 83% (no latency cap): 78% at an 80% floor, 22% with a 10 s latency cap, 57% for water, 55% for energy, 61% for long answers. There are zero quality-floor breaches in every scenario. Details: `results/backtest_sensitivity.csv` and the app's Evidence tab.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[master_environmental_dataset.csv<br/>59,926 rows x 109 columns] --> B[Clean<br/>parse, de-duplicate,<br/>detect frozen period]
+    B --> C[Quality per task<br/>8 tasks x benchmarks<br/>+ imputation model]
+    B --> D[DriftGuard<br/>P90 footprint next week<br/>quantile GBM + conformal]
+    C --> E[Decision engine]
+    D --> E
+    E --> F[Per-task recommendation<br/>greenest model above<br/>the quality floor]
+    E --> G[Team plan<br/>linear programme<br/>under a budget]
+    E --> H[Request gateway<br/>keyword router]
+    F & G & H --> I[Streamlit app]
+    E --> J[Walk-forward backtest<br/>vs baselines and oracle]
+```
+
+1. **Clean** (`rightsize/data.py`): parse "76%", "1,079", "−11" and "--"; remove 519 duplicate rows; merge model aliases; flag the frozen period.
+2. **Score quality per task** (`rightsize/quality.py`): eight tasks mapped to their benchmarks (for example, Coding uses LiveCodeBench and SciCode). Missing scores are filled by an iterative Bayesian-ridge imputer, with **58% lower error** than a column average on held-out scores.
+3. **Price the risk** (`rightsize/forecast.py`): **DriftGuard** predicts a calibrated P90 bound on each model's footprint for the next week (gradient-boosted quantile regression with normalised split-conformal calibration, refit every 4 weeks).
+4. **Decide** (`rightsize/optimizer.py`): per task, the lowest-impact model above the quality floor and under the latency cap; per team, a linear programme (SciPy HiGHS) that maximises quality under a footprint budget.
+
+Full details: [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
+
+### The models
+
+| Model | What it does | Evaluation |
+|---|---|---|
+| **DriftGuard** (risk model) | P90 bound on next week's energy per query, per model and answer length | Out-of-sample from 15 Jan 2026, refit every 4 weeks. Coverage is about the same for stable, medium and volatile models (around 87%), while a constant safety margin swings from about 94% on stable models to about 82% on volatile ones. |
+| **Quality imputer** | Fills missing benchmark scores from the other benchmarks of the same snapshot | 15% of known scores hidden, 30 repeats: 6.7 points mean error vs 15.7 for a column average. |
+| **Router** | Detects task and answer length from a prompt (English and French) | Transparent keyword scorer: no inference cost, matched words shown, user can override. |
+
+An honest finding: no model beat the latest observed value as a *point* forecast of next week's footprint (the series behave close to a random walk). DriftGuard therefore models the *risk* instead of the mean.
+
+### Data quality finding
+
+From **19 May 2026** onwards, every model's footprint is identical from one snapshot to the next, and no snapshot exists between mid-July and late October 2026. RightSize detects this automatically (`detect_frozen_start`), trains and evaluates only on fresh data (10 Sep 2025 to 18 May 2026), and uses the latest snapshot for current recommendations. Without this check, any forecasting model would look perfect on the frozen months.
+
+## The app
+
+| Tab | What it does |
+|---|---|
+| **Recommend** | Pick a task and a quality floor: see the greenest qualifying model, the model it replaces, the saving, the Pareto frontier, the reasoning-effort ladder and the effect of shorter answers. |
+| **Team plan** | Set a task mix, a monthly volume and a footprint budget: the linear programme splits traffic across models and reports annual savings with equivalents taken from the dataset. |
+| **Gateway demo** | Type a request: the router detects the task and length, and RightSize routes it, with a running savings counter. |
+| **Evidence** | Backtest table and weekly chart, DriftGuard coverage, sensitivity analysis, imputation accuracy. |
+| **Data and method** | Data-quality facts, method, limitations, data disclosure, and the snapshot used for recommendations. |
+
+Sidebar settings apply everywhere: footprint to minimise (carbon, energy, water), answer length, planning mode (robust or expected), latency cap, allowed providers, and whether imputed scores may be used.
+
+## Run it
+
+Requirements: Python 3.11 or later (tested on 3.12). No GPU, no API key.
+
+```bash
+git clone <this repository>
+cd rightsize
+python -m venv .venv
+# Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+
+# Optional: rebuild every result from the raw data (about 5 minutes on a laptop)
+python -m rightsize.pipeline
+
+# Start the app (python -m makes sure the virtual environment's Streamlit is used)
+python -m streamlit run app/streamlit_app.py
+```
+
+The app works with Streamlit 1.30 and later; `requirements.txt` pins the tested version (1.68).
+
+The repository ships a compressed Parquet copy of the dataset (`data/master_environmental_dataset.parquet`) and the pipeline outputs (`results/`), so the app starts without running the pipeline. To use the original CSV instead, place `master_environmental_dataset.csv` in `data/`; it takes precedence.
+
+Docker:
+
+```bash
+docker build -t rightsize .
+docker run -p 8501:8501 rightsize
+```
+
+Development:
+
+```bash
+pip install -r requirements-dev.txt
+pytest -q                      # unit tests and an app smoke test
+ruff check rightsize app tests
+```
+
+## Repository layout
+
+```
+rightsize/            Python package
+  config.py           paths, columns, task-to-benchmark mapping
+  data.py             loading, cleaning, frozen-period detection
+  quality.py          task quality scores and imputation model
+  forecast.py         DriftGuard risk model and its evaluation
+  optimizer.py        per-task recommendation and team linear programme
+  backtest.py         walk-forward backtest of policies
+  router.py           prompt task and length detection
+  pipeline.py         end-to-end run that writes results/
+app/streamlit_app.py  web app
+tests/                unit tests and app smoke test
+results/              pipeline outputs used by the app
+docs/                 methodology
+```
+
+## Data disclosure
+
+- `master_environmental_dataset.csv` is the only data source for recommendations, models and results.
+- **Equivalents** (car-years, Olympic pools, drinking water) are derived from the dataset's own equivalence columns.
+- No other external data is used.
+
+## Limitations
+
+- Footprints are modelled estimates from the dataset, not meter readings.
+- Benchmarks approximate real task quality; the quality floor lets users ask for more.
+- Part of the difference between models comes from the host's grid carbon intensity; minimising energy instead of carbon separates the two.
+- The backtest covers about seven months of fresh data, with equal weights across 8 tasks.
+- The router is a keyword heuristic, and users can override it.
+
+## Roadmap
+
+- An OpenAI-compatible proxy that applies the weekly policy to live traffic.
+- Per-team footprint reports and budget alerts.
+- Learning task quality from user feedback on top of benchmark scores.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).

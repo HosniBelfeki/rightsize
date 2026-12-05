@@ -1,0 +1,87 @@
+# RightSize methodology
+
+This document explains every step from the raw CSV to a recommendation, and how each step is evaluated. Code references point to the `rightsize/` package.
+
+## 1. Target, success metric and baseline
+
+RightSize targets a **decision**: which model configuration to use for which task, under quality, latency and footprint constraints.
+
+| Item | Choice | Why |
+|---|---|---|
+| Target | The configuration (model + reasoning effort, at a given answer length) chosen for each task, refreshed weekly | This is the decision users actually make, and the one that drives the footprint |
+| Success metric | Realised footprint avoided (carbon by default; energy and water also reported), at a quality floor of 90% of the best usable model, with no quality-floor breaches | Savings only count if quality is kept |
+| Baseline | The best usable model for each task (highest benchmark score, first token within 30 s) | This is the default most users follow: "use the best model" |
+| Upper bound | A hindsight oracle that picks the greenest qualifying model knowing next week's real footprint | Shows how much of the possible saving is captured |
+
+## 2. Data preparation (`rightsize/data.py`)
+
+- **Numbers written as text**: percentages ("76%"), thousands separators ("1,079"), a Unicode minus sign ("−11") and "--" for missing values are parsed into floats.
+- **Duplicates**: 519 rows repeat a (date, model, length) key; the last one is kept.
+- **Aliases**: "Gemini 2.5 Pro (AI_Studio)" and "Gemini 2.5 Pro (AI Studio)" are merged.
+- **Empty columns**: "Chatbot Arena" is empty throughout and is dropped.
+- **Derived columns**: base model and reasoning effort (from names such as "GPT-5 mini (high)"), context window in thousands of tokens, size rank.
+- **Impact factors**: in the dataset, carbon is energy times the grid carbon intensity (CIF), and total water is energy times (WUE site / PUE + WUE source). A unit test checks these identities on every row, so one energy forecast gives all three impacts.
+- **Frozen period**: from 19 May 2026, per-query values no longer change between snapshots, and no snapshot exists from mid-July to late October 2026. `detect_frozen_start` finds the first date after which fewer than 20% of series change, ignoring one-off corrections. Training and evaluation use the fresh period only (10 Sep 2025 to 18 May 2026). Current recommendations use the latest snapshot.
+
+## 3. Quality per task (`rightsize/quality.py`)
+
+Eight tasks map to the benchmarks that measure them:
+
+| Task | Benchmarks |
+|---|---|
+| General assistant | Artificial Analysis Intelligence Index |
+| Coding | LiveCodeBench, SciCode |
+| Agents and tool use | Terminal-Bench Hard, τ²-Bench Telecom |
+| Analysis and reasoning | GPQA Diamond, Humanity's Last Exam |
+| Mathematics | AIME 2025 |
+| Writing and instructions | IFBench |
+| Long documents | AA-LCR |
+| Factual Q&A | AA-Omniscience Accuracy, AA-Omniscience Non-Hallucination Rate |
+
+Benchmarks with very low coverage (AIME 2024, Math 500, HumanEval, MMLU-Pro) are not used.
+
+**Imputation model.** About a quarter of the benchmark cells are empty. An `IterativeImputer` with Bayesian ridge regression predicts each missing benchmark from the others, fitted on the models of the same snapshot. Scores are only compared within a snapshot, because the Intelligence Index was re-scaled during the period (GPT-5 high moved from 67 to 45).
+
+**Evaluation.** 15% of the known scores are hidden at random, 30 times; the imputer recovers them with a mean absolute error of about 6.7 points, versus 15.7 points for a column average (about 58% lower error). The app flags every recommendation whose quality score was imputed, and a switch excludes imputed scores entirely.
+
+## 4. DriftGuard risk model (`rightsize/forecast.py`)
+
+**Question.** How high could a model's footprint per query go over the next 7 days?
+
+**Features** per (model, length, day), using only past data: latest log energy; 7, 14 and 30-day means, standard deviations, minimum and maximum; deviation from the 30-day mean; week-on-week trend; log time to first token and its deviation; log tokens per second; number of observations; age of the series; size class; reasoning flag; output tokens; day of week; host, hardware and company (categorical).
+
+**Target.** Mean log energy over the next 7 days, minus today's log energy.
+
+**Model.** `HistGradientBoostingRegressor` with a quantile loss at 0.9. The prediction is then widened with **normalised split-conformal calibration**: on the most recent weeks (at most 84 days, never more than a third of the history), the scores (actual − predicted) / recent volatility give a quantile shift that targets 90% coverage. Volatility scaling is what lets the bound be tight for stable models and wide for volatile ones.
+
+**Point forecast.** Time-based tests show the latest observed value is the best point forecast (lower error than a 14-day average and than the boosted median): the series behave close to a random walk. RightSize therefore uses the latest value as P50 and spends its modelling effort on the risk bound.
+
+**Evaluation.** Out-of-sample from 15 January 2026, refitting every 4 weeks as in production. Compared with a constant safety margin calibrated the same way, DriftGuard's coverage is about the same for stable, medium and volatile models, while the constant margin over-protects stable models and under-protects volatile ones. See `results/forecast_eval.csv` and `results/forecast_volatility.csv`.
+
+**Use.** In robust mode, models are ranked by their P90 footprint, so a model that is cheap on average but swings a lot is penalised.
+
+## 5. Decisions (`rightsize/optimizer.py`)
+
+**Per task.** Among models that respond within the latency cap and belong to allowed providers, the baseline is the one with the best task score. RightSize recommends the model with the lowest impact (P50 or P90) whose task score is at least the quality floor times the baseline's score.
+
+**Per team.** For a task mix with shares *w_t*, variables *x_tm* give the share of task *t*'s traffic sent to model *m*. The linear programme maximises Σ *w_t* *x_tm* *q_tm* subject to Σ *w_t* *x_tm* *I_m* ≤ budget, Σ_m *x_tm* = 1 and 0 ≤ *x* ≤ 1, where *q* is quality relative to the task's best usable model and *I* the impact per query. Pairs below 60% relative quality are excluded. SciPy's HiGHS solver returns the optimum in milliseconds; sweeping the budget draws the Pareto frontier.
+
+## 6. Walk-forward backtest (`rightsize/backtest.py`)
+
+Every 7 days from late October 2025 to May 2026, each policy chooses one model per task with the data available that day; DriftGuard is retrained every 4 weeks. The choice is scored on the mean footprint of that model over the following 7 days. Policies: best model per task (baseline), one flagship for everything, RightSize chosen once, RightSize weekly (latest value), RightSize weekly (DriftGuard P90), and the hindsight oracle. The sensitivity analysis repeats the backtest with quality floors of 80% and 95%, no latency cap, a 10 s cap, water and energy as the metric, and long answers (`results/backtest_sensitivity.csv`).
+
+## 7. Request router (`rightsize/router.py`)
+
+A transparent keyword scorer in English and French assigns a prompt to a task and estimates the answer length. It runs no model, so routing has no inference footprint of its own. The app shows the matched words, and the user can override the result.
+
+## 8. Limitations
+
+- Footprints are modelled estimates from the dataset, not meter readings.
+- Benchmarks approximate real task quality; users can raise the quality floor.
+- Part of the gap between models comes from the host's grid carbon intensity, not from the model; minimising energy instead of carbon separates the two.
+- The backtest covers about seven months of fresh data and 8 tasks with equal weights.
+- The router is a heuristic; misrouted requests can be corrected by the user.
+
+## 9. Human review
+
+RightSize recommends; people decide. In a team deployment, an administrator approves each weekly policy change, and users can override any routing decision. Recommendations based on imputed quality scores are flagged.
