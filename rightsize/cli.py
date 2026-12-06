@@ -19,7 +19,7 @@ import os
 import sys
 from collections.abc import Sequence
 
-from rightsize import __version__, service
+from rightsize import __version__, envfile, service
 from rightsize import config as C
 from rightsize import optimizer as O
 from rightsize import router as R
@@ -232,6 +232,9 @@ def cmd_serve(args: argparse.Namespace) -> int:
     except ImportError as exc:  # pragma: no cover - dependencies are in requirements.txt
         print(f"The proxy needs fastapi, uvicorn and httpx: {exc}", file=sys.stderr)
         return EXIT_DATA
+    loaded = envfile.load(args.env_file)
+    if loaded:
+        print(f"Loaded {', '.join(sorted(loaded))} from {args.env_file}")
     env = dict(os.environ)
     if args.mode:
         env["RIGHTSIZE_PROXY_MODE"] = args.mode
@@ -251,6 +254,8 @@ def cmd_serve(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
+    # Show routing decisions (task, difficulty, model, saving); prompts are never logged.
+    logging.getLogger("rightsize.proxy").setLevel(logging.INFO)
     print(f"RightSize proxy ({settings.mode}) on http://{args.host}:{args.port}/v1  model: rightsize/auto")
     uvicorn.run(create_app(settings), host=args.host, port=args.port, log_level="info")
     return EXIT_OK
@@ -308,6 +313,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--mode", choices=["dry-run", "forward"], help="default: forward if AI_GATEWAY_API_KEY is set")
     p.add_argument("--metric", choices=list(C.IMPACTS), help="footprint to minimise (default: carbon)")
     p.add_argument("--planning-mode", choices=list(O.MODES), help="planning mode (default: robust)")
+    p.add_argument("--env-file", default=".env", help="file with variables such as AI_GATEWAY_API_KEY (default: .env)")
     p.set_defaults(func=cmd_serve)
     return parser
 
