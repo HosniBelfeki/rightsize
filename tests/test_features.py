@@ -148,3 +148,11 @@ def test_report_csv_and_pdf(team):
     assert {"carbon_per_month_gCO2e", "energy_per_month_Wh", "water_per_month_mL"} <= set(table.columns)
     pdf = RP.to_pdf(report)
     assert pdf.startswith(b"%PDF") and len(pdf) > 1500
+
+
+def test_difficulty_is_measured_on_the_held_out_set():
+    report = R.evaluate(C.ROUTER_EVAL_DIR / "test.csv")["difficulty"]
+    # Values when the estimator was first measured (untuned): 57.5% exact, 100% within one level.
+    assert report["accuracy"] >= 0.5
+    assert report["within_one_level"] >= 0.95
+    assert report["hard_rated_easy"] == 0  # the costly mistake: a hard request served at the easy floor

@@ -501,12 +501,37 @@ def evaluate(path: str | Path) -> dict:
     unknown = set(frame["task"]) - set(C.TASKS)
     if unknown:
         raise ValueError(f"{path} contains unknown tasks: {sorted(unknown)}")
-    frame["predicted"] = frame["prompt"].map(lambda p: route(p).task)
+    decisions = frame["prompt"].map(route)
+    frame["predicted"] = decisions.map(lambda d: d.task)
     frame["correct"] = frame["predicted"] == frame["task"]
-    return {
+    report = {
         "n": int(len(frame)),
         "accuracy": float(frame["correct"].mean()),
         "by_task": frame.groupby("task")["correct"].mean().round(3).to_dict(),
         "by_lang": frame.groupby("lang")["correct"].mean().round(3).to_dict(),
         "errors": frame.loc[~frame["correct"], ["task", "predicted", "prompt"]].to_dict("records"),
+    }
+    if "difficulty" in frame:
+        report["difficulty"] = _difficulty_report(frame, decisions.map(lambda d: d.difficulty))
+    return report
+
+
+def _difficulty_report(frame, predicted) -> dict:
+    """Difficulty accuracy, with under-rating (quality risk) separated from over-rating (extra footprint only)."""
+    rank = {level: i for i, level in enumerate(C.DIFFICULTY_ORDER)}
+    truth = frame["difficulty"].map(rank)
+    guess = predicted.map(rank)
+    confusion = {
+        actual: {
+            level: int(((frame["difficulty"] == actual) & (predicted == level)).sum()) for level in C.DIFFICULTY_ORDER
+        }
+        for actual in C.DIFFICULTY_ORDER
+    }
+    return {
+        "accuracy": float((truth == guess).mean()),
+        "within_one_level": float(((truth - guess).abs() <= 1).mean()),
+        "under_rated": float((guess < truth).mean()),
+        "over_rated": float((guess > truth).mean()),
+        "hard_rated_easy": int(((truth == 2) & (guess == 0)).sum()),
+        "confusion": confusion,
     }
