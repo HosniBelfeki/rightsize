@@ -105,9 +105,9 @@ def candidates(length: str) -> pd.DataFrame:
 
 
 @st.cache_data(show_spinner=False)
-def eco_table(length: str, task: str, mode: str) -> pd.DataFrame:
-    """Eco-label A-E of every model of the latest snapshot for one task (cross-efficiency DEA)."""
-    return E.eco_labels(candidates(length), task, mode)
+def eco_table(length: str, task: str, mode: str, floor: float) -> pd.DataFrame:
+    """Eco-label A-E of the models of the latest snapshot that meet the quality floor for one task."""
+    return E.eco_labels(candidates(length), task, mode, floor)
 
 
 def label_badge(letter: str | None) -> str:
@@ -292,7 +292,7 @@ with tab_rec:
         st.warning("No model meets these limits. Allow more providers or a longer wait.")
     else:
         ch, bl = rec.choice, rec.baseline
-        eco = eco_table(length, task, mode)
+        eco = eco_table(length, task, mode, floor)
         labels = eco.set_index(C.MODEL)["label"]
         with left:
             card(
@@ -428,18 +428,19 @@ with tab_rec:
 
         with st.expander("Eco-label: every model graded from A to E for this task", expanded=True):
             st.caption(
-                "Like an appliance energy label. Each model turns energy, carbon and water per query into quality on "
-                f"this task ({', '.join(C.TASKS[task].benchmarks)}). A cross-efficiency Data Envelopment Analysis "
-                "(the method of the 'How Hungry is AI?' benchmark) scores how much quality each model delivers for its "
-                "footprint, judged with every other model's weights. A = top 20% of models, E = bottom 20%. "
-                "Only the challenge dataset is used."
+                "Like an appliance energy label, for the models that meet your quality floor "
+                f"({floor:.0%} of the best usable score on {', '.join(C.TASKS[task].benchmarks)}). A cross-efficiency "
+                "Data Envelopment Analysis (the method of the 'How Hungry is AI?' benchmark) scores how much quality "
+                "each model delivers for its energy, carbon and water, judged with every other model's weights. "
+                "A = top 20% of qualifying models, E = bottom 20%. Models below the floor are not graded."
             )
             counts = eco["label"].value_counts()
             st.markdown(
-                " ".join(f"{label_badge(letter)} {counts.get(letter, 0)} models" for letter in E.LABELS),
+                " ".join(f"{label_badge(letter)} {counts.get(letter, 0)}" for letter in E.LABELS)
+                + f" &nbsp; {counts.get(E.BELOW_FLOOR, 0)} models below the floor",
                 unsafe_allow_html=True,
             )
-            top = eco.head(15).iloc[::-1]
+            top = eco[eco["label"] != E.BELOW_FLOOR].head(15).iloc[::-1]
             fig_eco = px.bar(
                 top,
                 x="eco_score",
@@ -466,6 +467,7 @@ with tab_rec:
                         "Model": eco[C.MODEL],
                         "Eco-score": eco["eco_score"].round(1),
                         f"{C.TASKS[task].label} score": eco["quality"].round(1),
+                        "Quality vs best": (eco["quality_vs_best"] * 100).round(0).astype(int).astype(str) + "%",
                         "Energy per query (Wh)": eco["energy_wh"].round(3),
                     }
                 ),
@@ -751,7 +753,7 @@ with tab_gateway:
     if g_rec.choice is not None:
         if "saved" not in st.session_state:
             st.session_state.saved, st.session_state.requests = 0.0, 0
-        g_labels = eco_table(g_len, g_task, mode).set_index(C.MODEL)["label"]
+        g_labels = eco_table(g_len, g_task, mode, g_floor).set_index(C.MODEL)["label"]
         choice_impact = float(g_rec.choice["impact"])
         base_impact = float(g_rec.baseline["impact"])
 

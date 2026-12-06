@@ -6,8 +6,12 @@ carbon and water per query) into an output (its quality score on the task). DEA 
 output weights would make it look best; cross-efficiency then scores every model with every other model's weights and
 averages the results, so no model can grade itself with flattering weights alone.
 
-Grades are relative, as in the Hugging Face AI Energy Score: models are ranked by cross-efficiency within the task and
-split into fifths, so A is the top 20% of models and E the bottom 20%. Only the challenge dataset is used.
+Only models that meet the quality floor are graded. Without that rule, a tiny model with a fraction of the best model's
+quality would earn an A simply for being cheap, which is not a useful choice. Models below the floor are marked
+"below floor" instead of receiving a grade.
+
+Grades are relative, as in the Hugging Face AI Energy Score: eligible models are ranked by cross-efficiency within the
+task and split into fifths, so A is the top 20% of them and E the bottom 20%. Only the model snapshot dataset is used.
 """
 
 from __future__ import annotations
@@ -17,16 +21,22 @@ import pandas as pd
 from scipy.optimize import linprog
 
 from rightsize import config as C
+from rightsize import optimizer as O
 
 LABELS = ["A", "B", "C", "D", "E"]
-LABEL_COLORS = {"A": "#1a9850", "B": "#91cf60", "C": "#fee08b", "D": "#fc8d59", "E": "#d73027"}
-LABEL_TEXT = {"A": "#ffffff", "B": "#1d2b25", "C": "#1d2b25", "D": "#1d2b25", "E": "#ffffff"}
+BELOW_FLOOR = "below floor"
+LABEL_COLORS = {"A": "#1a9850", "B": "#91cf60", "C": "#fee08b", "D": "#fc8d59", "E": "#d73027", BELOW_FLOOR: "#cfd8d3"}
+LABEL_TEXT = {"A": "#ffffff", "B": "#1d2b25", "C": "#1d2b25", "D": "#1d2b25", "E": "#ffffff", BELOW_FLOOR: "#1d2b25"}
 INPUTS = ("energy", "carbon", "water")
 
 
 def _inputs(cand: pd.DataFrame, mode: str) -> np.ndarray:
-    energy = cand["energy_p90" if mode == "robust" else "energy_p50"].to_numpy(dtype=float)
-    return np.column_stack([energy, energy * cand["carbon_per_wh"].to_numpy(), energy * cand["water_per_wh"].to_numpy()])
+    if mode not in O.MODES:
+        raise ValueError(f"Unknown mode {mode!r}; choose from {list(O.MODES)}")
+    energy = cand[O.MODES[mode]].to_numpy(dtype=float)
+    return np.column_stack(
+        [energy, energy * cand["carbon_per_wh"].to_numpy(), energy * cand["water_per_wh"].to_numpy()]
+    )
 
 
 def dea_scores(inputs: np.ndarray, outputs: np.ndarray, eps: float = 1e-6) -> tuple[np.ndarray, np.ndarray]:
@@ -64,33 +74,51 @@ def dea_scores(inputs: np.ndarray, outputs: np.ndarray, eps: float = 1e-6) -> tu
 
 def grade(scores: pd.Series) -> pd.Series:
     """Map scores to A-E by rank: the top fifth of models is A, the bottom fifth is E."""
-    pct = scores.rank(ascending=False, method="min", pct=True)
-    bins = np.ceil(pct * len(LABELS)).clip(1, len(LABELS)).astype(int)
-    return bins.map(lambda b: LABELS[b - 1])
+    # Rank position r (1 = best) of n models maps to label floor((r - 1) * 5 / n): fifths for large n, and the best
+    # model always gets A even when only a few models are eligible.
+    n = len(scores)
+    ranks = scores.rank(ascending=False, method="min")
+    index = np.floor((ranks - 1) * len(LABELS) / n).clip(0, len(LABELS) - 1).astype(int)
+    return index.map(lambda i: LABELS[i])
 
 
-def eco_labels(cand: pd.DataFrame, task: str, mode: str = "expected") -> pd.DataFrame:
+def eco_labels(
+    cand: pd.DataFrame, task: str, mode: str = "expected", quality_floor: float = C.DEFAULT_QUALITY_FLOOR
+) -> pd.DataFrame:
     """Eco-label of every model with a quality score for ``task``.
 
-    Returns one row per model, best first, with the CCR efficiency, the cross-efficiency score (0 to 100), the label
-    and the quality and energy used.
+    Models whose score is at least ``quality_floor`` times the best score are graded A to E by cross-efficiency; the
+    others get ``BELOW_FLOOR``. Returns one row per model, graded models first (best first), with the CCR efficiency,
+    the cross-efficiency score (0 to 100, empty below the floor), the label, the quality and the energy used.
     """
     if task not in C.TASKS:
         raise ValueError(f"Unknown task {task!r}; choose from {list(C.TASKS)}")
+    if not 0 <= quality_floor <= 1:
+        raise ValueError("quality_floor must be between 0 and 1")
+    columns = [C.MODEL, "label", "eco_score", "ccr_efficiency", "quality", "quality_vs_best", "energy_wh"]
     pool = cand[cand[f"q_{task}"].notna()].reset_index(drop=True)
-    columns = [C.MODEL, "label", "eco_score", "ccr_efficiency", "quality", "energy_wh"]
-    if len(pool) < 2:
+    if pool.empty:
         return pd.DataFrame(columns=columns)
     quality = pool[f"q_{task}"].clip(lower=1e-3).to_numpy(dtype=float)
-    efficiency, cross = dea_scores(_inputs(pool, mode), quality)
     out = pd.DataFrame(
         {
             C.MODEL: pool[C.MODEL],
-            "eco_score": cross * 100,
-            "ccr_efficiency": efficiency,
+            "label": BELOW_FLOOR,
+            "eco_score": np.nan,
+            "ccr_efficiency": np.nan,
             "quality": quality,
+            "quality_vs_best": quality / quality.max(),
             "energy_wh": _inputs(pool, mode)[:, 0],
         }
     )
-    out["label"] = grade(out["eco_score"])
-    return out[columns].sort_values("eco_score", ascending=False).reset_index(drop=True)
+    eligible = (out["quality_vs_best"] >= quality_floor - 1e-9).to_numpy()
+    if eligible.sum() == 1:
+        out.loc[eligible, ["label", "eco_score", "ccr_efficiency"]] = ["A", 100.0, 1.0]
+    elif eligible.sum() >= 2:
+        efficiency, cross = dea_scores(_inputs(pool[eligible], mode), quality[eligible])
+        out.loc[eligible, "eco_score"] = cross * 100
+        out.loc[eligible, "ccr_efficiency"] = efficiency
+        out.loc[eligible, "label"] = grade(out.loc[eligible, "eco_score"]).to_numpy()
+    out["graded"] = eligible
+    out = out.sort_values(["graded", "eco_score", "quality"], ascending=[False, False, False])
+    return out[columns].reset_index(drop=True)

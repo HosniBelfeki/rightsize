@@ -51,7 +51,7 @@ def test_grade_splits_models_into_fifths():
 
 
 def test_eco_labels_on_candidates(cand):
-    eco = E.eco_labels(cand, "coding")
+    eco = E.eco_labels(cand, "coding", quality_floor=0.0)  # grade every model to test the DEA ranking itself
     assert set(eco["label"]) <= set(E.LABELS)
     assert eco["eco_score"].is_monotonic_decreasing
     assert eco.iloc[0]["label"] == "A" and eco.iloc[-1]["label"] == "E"
@@ -156,3 +156,26 @@ def test_difficulty_is_measured_on_the_held_out_set():
     assert report["accuracy"] >= 0.5
     assert report["within_one_level"] >= 0.95
     assert report["hard_rated_easy"] == 0  # the costly mistake: a hard request served at the easy floor
+
+
+def test_eco_label_only_grades_models_above_the_floor(cand):
+    eco = E.eco_labels(cand, "coding", quality_floor=0.9).set_index(C.MODEL)
+    # Fixture coding scores: Slow thinker 88 (best), Big (high) 85, Big (low) 80, Mid 78, Fast 50, Small 40.
+    assert eco.loc["Small", "label"] == E.BELOW_FLOOR and pd.isna(eco.loc["Small", "eco_score"])
+    assert eco.loc["Mid", "label"] == E.BELOW_FLOOR  # 78 / 88 < 0.9
+    graded = eco[eco["label"] != E.BELOW_FLOOR]
+    assert set(graded.index) == {"Slow thinker", "Big (high)", "Big (low)"}
+    assert (graded["quality_vs_best"] >= 0.9).all()
+    assert "A" in set(graded["label"])
+
+
+def test_eco_label_supports_every_planning_mode(cand):
+    for mode in O.MODES:
+        assert not E.eco_labels(cand, "general", mode, 0.5).empty
+    with pytest.raises(ValueError):
+        E.eco_labels(cand, "general", "optimistic")
+
+
+def test_grade_starts_at_a_for_small_groups():
+    assert E.grade(pd.Series([90.0, 40.0])).tolist() == ["A", "C"]
+    assert E.grade(pd.Series([50.0])).tolist() == ["A"]
