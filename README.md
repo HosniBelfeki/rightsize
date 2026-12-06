@@ -1,6 +1,6 @@
 # RightSize
 
-> **▶ [Watch the demo video (1 min)](https://drive.google.com/file/d/1KB1gVezbHnSRw56if1P9gUywsrnTtrNO/view?usp=sharing)**
+> **▶ [Watch the demo video (1 min)](https://drive.google.com/file/d/1KB1gVezbHnSRw56if1P9gUywsrnTtrNO/view?usp=sharing)** · **[Pitch deck (9 slides, .pptx)](https://github.com/HosniBelfeki/rightsize/blob/main/RightSize_pitch_9slides_v3.pptx)**
 
 **Right-size every AI request.** RightSize recommends, for each task, the LLM configuration (model and reasoning effort) with the smallest environmental footprint that still meets the user's quality and speed requirements, and keeps that recommendation up to date as footprints drift.
 
