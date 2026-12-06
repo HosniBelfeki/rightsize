@@ -85,9 +85,11 @@ def _owned_project(request: Request, project_id: int, org: sqlite3.Row) -> sqlit
 
 
 def _client_ip(request: Request) -> str:
+    """Client address for the sign-up limit. Reverse proxies (Caddy, nginx) append the address they saw last in
+    X-Forwarded-For; the first entries come from the client and can be forged, so only the last one is used."""
     forwarded = request.headers.get("x-forwarded-for", "")
     if forwarded:
-        return forwarded.split(",")[0].strip()
+        return forwarded.split(",")[-1].strip()
     return request.client.host if request.client else "unknown"
 
 

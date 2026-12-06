@@ -98,6 +98,9 @@ def signup(client: TestClient, email: str) -> dict:
 
 
 def use(client: TestClient, me: dict) -> None:
+    """Switch the client to another user's session. Clear first: setting the cookie again would add a second
+    rs_session next to the one the server set, and the client would keep sending the old one."""
+    client.cookies.clear()
     client.cookies.set("rs_session", me["cookie"])
 
 
@@ -301,6 +304,20 @@ def test_demo_organization_is_read_only(make_app):
 
 
 # ------------------------------------------------------------------------------------------------------ accounts
+def test_signup_limit_ignores_forged_forwarded_for(make_app):
+    """A client cannot dodge the limit by prepending fake addresses: the reverse proxy appends the real one last."""
+    with TestClient(make_app()) as client:
+        for i in range(3):
+            forged = {"x-forwarded-for": f"203.0.113.{i}, 192.0.2.50"}
+            response = client.post(
+                "/api/signup", json={"email": f"f{i}@ex.com", "password": "12345678"}, headers=forged
+            )
+            assert response.status_code == 200
+        forged = {"x-forwarded-for": "203.0.113.99, 192.0.2.50"}
+        limited = client.post("/api/signup", json={"email": "f9@ex.com", "password": "12345678"}, headers=forged)
+        assert limited.status_code == 429
+
+
 def test_signup_login_and_rate_limit(make_app):
     with TestClient(make_app()) as client:
         ip = {"x-forwarded-for": "192.0.2.7"}
