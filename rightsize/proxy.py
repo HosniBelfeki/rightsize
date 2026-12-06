@@ -13,7 +13,7 @@ Security and privacy:
 * the upstream key is read from the environment (``AI_GATEWAY_API_KEY``) and is never logged or returned;
 * the proxy can require its own access token (``RIGHTSIZE_PROXY_TOKEN``), checked in constant time;
 * prompts are never logged or stored; only the routing decision is counted;
-* request bodies are capped (1 MB) and upstream calls have a timeout.
+* request bodies are capped (8 MB by default) and upstream calls have a timeout.
 """
 
 from __future__ import annotations
@@ -46,7 +46,8 @@ log = logging.getLogger("rightsize.proxy")
 AUTO_MODEL = "rightsize/auto"
 MODEL_PREFIX = "rightsize/"
 DEFAULT_UPSTREAM = "https://ai-gateway.vercel.sh/v1"
-MAX_BODY_BYTES = 1_000_000
+# Coding agents resend the whole conversation and tool definitions on every step, so bodies can reach megabytes.
+DEFAULT_MAX_BODY_MB = 8.0
 MODEL_LIST_TTL_S = 3600
 # Below this output limit, a model that thinks before answering can spend the whole budget on hidden reasoning and
 # return an empty reply, so such models are skipped.
@@ -98,6 +99,7 @@ class ProxySettings:
     max_ttft: float | None = C.DEFAULT_MAX_TTFT
     timeout_s: float = 120.0
     send_reasoning_effort: bool = True
+    max_body_mb: float = DEFAULT_MAX_BODY_MB
 
     def __post_init__(self) -> None:
         if self.mode not in {"dry-run", "forward"}:
@@ -108,7 +110,13 @@ class ProxySettings:
             raise ValueError(f"metric must be one of {list(C.IMPACTS)}")
         if self.planning_mode not in O.MODES:
             raise ValueError(f"planning mode must be one of {list(O.MODES)}")
+        if self.max_body_mb <= 0:
+            raise ValueError("max_body_mb must be positive")
         self.upstream_url = self.upstream_url.rstrip("/")
+
+    @property
+    def max_body_bytes(self) -> int:
+        return int(self.max_body_mb * 1_000_000)
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> ProxySettings:
@@ -116,7 +124,8 @@ class ProxySettings:
 
         ``AI_GATEWAY_API_KEY`` (upstream key), ``RIGHTSIZE_PROXY_MODE`` (``dry-run`` or ``forward``; default: forward
         when a key is set), ``RIGHTSIZE_UPSTREAM_URL``, ``RIGHTSIZE_PROXY_TOKEN``, ``RIGHTSIZE_METRIC``,
-        ``RIGHTSIZE_PLANNING_MODE``, ``RIGHTSIZE_MAX_TTFT`` (0 = no cap) and ``RIGHTSIZE_TIMEOUT_S``.
+        ``RIGHTSIZE_PLANNING_MODE``, ``RIGHTSIZE_MAX_TTFT`` (0 = no cap), ``RIGHTSIZE_TIMEOUT_S`` and
+        ``RIGHTSIZE_MAX_BODY_MB``.
         """
         env = dict(os.environ) if env is None else env
         key = env.get("AI_GATEWAY_API_KEY") or None
@@ -130,6 +139,7 @@ class ProxySettings:
             planning_mode=env.get("RIGHTSIZE_PLANNING_MODE", "robust"),
             max_ttft=None if max_ttft <= 0 else max_ttft,
             timeout_s=float(env.get("RIGHTSIZE_TIMEOUT_S", 120)),
+            max_body_mb=float(env.get("RIGHTSIZE_MAX_BODY_MB", DEFAULT_MAX_BODY_MB)),
         )
 
 
@@ -427,9 +437,17 @@ def create_app(
     def upstream_headers() -> dict[str, str]:
         return {"Authorization": f"Bearer {settings.upstream_key}", "Content-Type": "application/json"}
 
+    refresh_lock = asyncio.Lock()
+
     async def refresh_upstream_models(client: httpx.AsyncClient) -> None:
         if engine.mapping_is_fresh():
             return
+        async with refresh_lock:  # concurrent first requests fetch the catalogue once
+            if engine.mapping_is_fresh():
+                return
+            await _fetch_upstream_models(client)
+
+    async def _fetch_upstream_models(client: httpx.AsyncClient) -> None:
         try:
             response = await client.get(f"{settings.upstream_url}/models", headers=upstream_headers())
         except httpx.HTTPError as exc:
@@ -462,8 +480,8 @@ def create_app(
     async def chat_completions(request: Request) -> Response:
         check_auth(request)
         raw = await request.body()
-        if len(raw) > MAX_BODY_BYTES:
-            raise ProxyError(413, f"Request body larger than {MAX_BODY_BYTES:,} bytes.")
+        if len(raw) > settings.max_body_bytes:
+            raise ProxyError(413, f"Request body larger than {settings.max_body_bytes:,} bytes.")
         try:
             body = json.loads(raw)
         except (json.JSONDecodeError, UnicodeDecodeError) as exc:
