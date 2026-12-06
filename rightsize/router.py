@@ -2,7 +2,8 @@
 
 A transparent keyword scorer in English and French. It costs nothing to run (no extra model call), which matters for a
 tool whose purpose is to reduce the footprint of AI use. Every decision lists the words that triggered it, so a user
-can see why a task was chosen and override it.
+can see why a task was chosen and override it. The router also rates a request easy, medium or hard, which sets the
+quality floor applied to it.
 
 Accuracy is measured on a held-out set of labelled prompts (``data/router_eval/test.csv``) that was never used to tune
 the keywords; ``data/router_eval/dev.csv`` is the set used for tuning. See ``evaluate``.
@@ -300,6 +301,79 @@ PATTERNS: list[tuple[str, str, float, str]] = [
     ("coding", r"\b(?:500|404|403)\b.*\berror\b|\berror\b.*\b(?:500|404|403)\b", 2.0, "HTTP error"),
 ]
 
+# Difficulty signals (English and French). Hard requests need expert reasoning, several steps or long inputs; easy ones
+# are lookups, small rewrites or one-line answers.
+HARD_HINTS: dict[str, float] = {
+    "prove": 3,
+    "proof": 3,
+    "derive": 2,
+    "theorem": 3,
+    "optimize": 2,
+    "optimise": 2,
+    "architecture": 2,
+    "design a system": 3,
+    "trade-off": 2,
+    "trade-offs": 2,
+    "step by step": 2,
+    "in depth": 2,
+    "in-depth": 2,
+    "comprehensive": 2,
+    "detailed": 1.5,
+    "complex": 2,
+    "research": 1.5,
+    "root cause": 2,
+    "multi-step": 2,
+    "edge cases": 2,
+    "contract": 1.5,
+    "legal": 1.5,
+    "diagnose": 2,
+    "strategy": 1.5,
+    "démontrer": 3,
+    "démonstration": 3,
+    "théorème": 3,
+    "optimiser": 2,
+    "approfondi": 2,
+    "détaillé": 1.5,
+    "complexe": 2,
+    "stratégie": 1.5,
+    "étape par étape": 2,
+    "contrat": 1.5,
+}
+EASY_HINTS: dict[str, float] = {
+    "what is": 1.5,
+    "who is": 2,
+    "who wrote": 2,
+    "when did": 2,
+    "capital of": 3,
+    "define": 2,
+    "definition": 2,
+    "translate": 2,
+    "rephrase": 1.5,
+    "fix the typo": 3,
+    "spelling": 2,
+    "yes or no": 3,
+    "true or false": 3,
+    "one sentence": 2,
+    "one line": 2,
+    "short": 1.5,
+    "brief": 1.5,
+    "quick": 1.5,
+    "simple": 1.5,
+    "list": 1,
+    "qu'est-ce": 1.5,
+    "qui a": 2,
+    "quelle est": 1.5,
+    "définition": 2,
+    "traduire": 2,
+    "traduis": 2,
+    "reformuler": 1.5,
+    "orthographe": 2,
+    "court": 1.5,
+    "bref": 1.5,
+    "rapide": 1.5,
+}
+HARD_TASKS = {"math", "reasoning", "agentic", "long_context"}
+
 LONG_HINTS = ("detailed", "in depth", "comprehensive", "full report", "essay", "article", "détaillé", "complet")
 SHORT_HINTS = ("short", "brief", "one line", "one sentence", "yes or no", "tl;dr", "quick", "court", "bref")
 MIN_SCORE = 1.5
@@ -325,10 +399,17 @@ class RouteDecision:
     confidence: float
     length: str
     matches: dict[str, list[str]] = field(default_factory=dict)
+    difficulty: str = "medium"
+    difficulty_matches: list[str] = field(default_factory=list)
 
     @property
     def task_label(self) -> str:
         return C.TASKS[self.task].label
+
+    @property
+    def quality_floor(self) -> float:
+        """Quality floor that fits the request's difficulty (share of the best usable model's score)."""
+        return C.DIFFICULTY_FLOOR[self.difficulty]
 
 
 def _score(text: str) -> tuple[dict[str, float], dict[str, list[str]]]:
@@ -361,19 +442,49 @@ def estimate_length(text: str) -> str:
     return "Long"
 
 
+def _hits(text: str, words: dict[str, float]) -> tuple[float, list[str]]:
+    found = [w for w in words if re.search(rf"(?<![\w-]){re.escape(w)}(?![\w-])", text)]
+    return sum(words[w] for w in found), found
+
+
+def estimate_difficulty(text: str, task: str = "general") -> tuple[str, list[str]]:
+    """Return ("easy" | "medium" | "hard", matched signals) for a request.
+
+    Explicit signals decide first ("prove", "step by step" make a request hard; "capital of", "translate" make it easy).
+    Without a clear signal, very short requests are easy and very long ones (pasted documents, code) are hard. Requests
+    in the math, reasoning, agentic and long-document tasks are never treated as easy.
+    """
+    lowered = (text or "").lower()
+    hard, hard_words = _hits(lowered, HARD_HINTS)
+    easy, easy_words = _hits(lowered, EASY_HINTS)
+    words = len(lowered.split())
+    if words > 250:
+        hard += 2
+        hard_words.append(f"{words} words")
+    elif words <= 12 and hard == 0:
+        easy += 1
+        easy_words.append(f"{words} words")
+    if hard >= 2 and hard > easy:
+        return "hard", hard_words
+    if easy >= 1.5 and easy > hard and task not in HARD_TASKS:
+        return "easy", easy_words
+    return "medium", hard_words + easy_words
+
+
 def route(prompt: str) -> RouteDecision:
-    """Classify a prompt into one of the RightSize tasks (``general`` when nothing stands out)."""
+    """Classify a prompt into one of the RightSize tasks (``general`` when nothing stands out) and rate its difficulty."""
     text = prompt or ""
     scores, matches = _score(text)
     length = estimate_length(text)
-    if not scores:
-        return RouteDecision("general", 0.0, length, {})
-    total = sum(scores.values())
-    task, best = max(scores.items(), key=lambda item: item[1])
-    confidence = round(best / total, 2) if total else 0.0
-    if best < MIN_SCORE:
-        return RouteDecision("general", confidence, length, matches)
-    return RouteDecision(task, confidence, length, matches)
+    task, confidence = "general", 0.0
+    if scores:
+        total = sum(scores.values())
+        best_task, best = max(scores.items(), key=lambda item: item[1])
+        confidence = round(best / total, 2) if total else 0.0
+        if best >= MIN_SCORE:
+            task = best_task
+    difficulty, signals = estimate_difficulty(text, task)
+    return RouteDecision(task, confidence, length, matches if scores else {}, difficulty, signals)
 
 
 def evaluate(path: str | Path) -> dict:
@@ -390,12 +501,37 @@ def evaluate(path: str | Path) -> dict:
     unknown = set(frame["task"]) - set(C.TASKS)
     if unknown:
         raise ValueError(f"{path} contains unknown tasks: {sorted(unknown)}")
-    frame["predicted"] = frame["prompt"].map(lambda p: route(p).task)
+    decisions = frame["prompt"].map(route)
+    frame["predicted"] = decisions.map(lambda d: d.task)
     frame["correct"] = frame["predicted"] == frame["task"]
-    return {
+    report = {
         "n": int(len(frame)),
         "accuracy": float(frame["correct"].mean()),
         "by_task": frame.groupby("task")["correct"].mean().round(3).to_dict(),
         "by_lang": frame.groupby("lang")["correct"].mean().round(3).to_dict(),
         "errors": frame.loc[~frame["correct"], ["task", "predicted", "prompt"]].to_dict("records"),
+    }
+    if "difficulty" in frame:
+        report["difficulty"] = _difficulty_report(frame, decisions.map(lambda d: d.difficulty))
+    return report
+
+
+def _difficulty_report(frame, predicted) -> dict:
+    """Difficulty accuracy, with under-rating (quality risk) separated from over-rating (extra footprint only)."""
+    rank = {level: i for i, level in enumerate(C.DIFFICULTY_ORDER)}
+    truth = frame["difficulty"].map(rank)
+    guess = predicted.map(rank)
+    confusion = {
+        actual: {
+            level: int(((frame["difficulty"] == actual) & (predicted == level)).sum()) for level in C.DIFFICULTY_ORDER
+        }
+        for actual in C.DIFFICULTY_ORDER
+    }
+    return {
+        "accuracy": float((truth == guess).mean()),
+        "within_one_level": float(((truth - guess).abs() <= 1).mean()),
+        "under_rated": float((guess < truth).mean()),
+        "over_rated": float((guess > truth).mean()),
+        "hard_rated_easy": int(((truth == 2) & (guess == 0)).sum()),
+        "confusion": confusion,
     }

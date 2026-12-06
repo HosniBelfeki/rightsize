@@ -21,7 +21,7 @@ RightSize targets a **decision**: which model configuration to use for which tas
 - **Empty columns**: "Chatbot Arena" is empty throughout and is dropped.
 - **Derived columns**: base model and reasoning effort (from names such as "GPT-5 mini (high)"), context window in thousands of tokens, size rank.
 - **Impact factors**: in the dataset, carbon is energy times the grid carbon intensity (CIF), and total water is energy times (WUE site / PUE + WUE source). A unit test checks these identities on every row, so one energy forecast gives all three impacts.
-- **Frozen period**: from 19 May 2026, per-query values no longer change between snapshots, and no snapshot exists from mid-July to late October 2026. `detect_frozen_start` finds the first date after which fewer than 20% of series change, ignoring one-off corrections. Training and evaluation use the fresh period only (10 Sep 2025 to 18 May 2026). Current recommendations use the latest snapshot.
+- **Frozen period**: from 19 May 2026, per-query values no longer change between snapshots, although daily snapshots continue until November 2026; from mid-July to late October they contain almost only Long answers. `detect_frozen_start` finds the first date after which fewer than 20% of series change, ignoring one-off corrections. Training and evaluation use the fresh period only (10 Sep 2025 to 18 May 2026). Current recommendations use the latest snapshot.
 
 ## 3. Quality per task (`rightsize/quality.py`)
 
@@ -87,18 +87,33 @@ A transparent keyword scorer in English and French assigns a prompt to a task an
 
 **Evaluation.** Two labelled sets were written before measuring: a development set of 40 prompts used to tune the keywords, and a test set of 80 prompts (10 per task, English and French) that was never used for tuning. The first version scored 55% on the development set; after tuning, it scores 97.5% on the development set and **97.5% on the held-out test set** (English 98.3%, French 95.2%). The two test errors are small-talk requests that contain a factual-sounding word. Because the same authors wrote the prompts and the keywords, accuracy on real user prompts may be lower. Results: `results/router_eval.json`.
 
-## 9. Command-line interface (`rightsize/cli.py`)
+**Difficulty.** The router also rates each request easy, medium or hard from English and French cues ("prove", "step by step", "trade-offs", "démontrer" for hard; "what is", "translate", "qui a" for easy) and its length (over 250 words counts as hard; 12 words or fewer with no hard cue leans easy). Maths, reasoning, agentic and long-document requests are never rated easy. The difficulty sets the quality floor: 80% of the best usable model's score for easy, 90% for medium and 95% for hard (`config.DIFFICULTY_FLOOR`).
+
+**Difficulty evaluation.** Every prompt of both evaluation sets also carries a difficulty label, written before the estimator was run on them; the estimator was not tuned afterwards. On the held-out set it is exactly right for 57.5% of prompts and within one level for 100%, and it never rates a hard request as easy. Most errors fall back to medium: 20 of 33 easy prompts are rated medium (a missed saving) and 13 of 18 hard prompts are rated medium (a 90% floor instead of 95%). Users can override the difficulty in the app.
+
+**Short answers.** For the chosen model, `optimizer.length_profile` reads the dataset's rows for each answer length (Short to Extra Long) on the latest snapshot, and `shorter_answer_saving` gives the saving of asking for a short answer. The gateway then adds a one-line instruction ("Answer concisely, in 150 words or fewer.") to the request.
+
+## 9. Eco-label (`rightsize/ecolabel.py`)
+
+Only models whose task score reaches the quality floor (90% of the best score by default, the user's floor in the app) are graded; the others are marked "below floor". Without this rule, a model with 17% of the best coding score earned an A on the latest snapshot simply for being cheap. For one task, each eligible model is a decision-making unit with one output (its task quality score) and three inputs (energy, carbon and water per query). Each column is scaled to a mean of 1. A CCR multiplier linear programme gives every model the weights most favourable to it; the cross-efficiency score then averages how every model looks under every other model's weights, which separates the many models that would all score 1 under plain CCR. Scores are ranked and the rank position r of n eligible models maps to label floor((r - 1) x 5 / n): fifths for large groups, and the best eligible model always gets an A. Inputs follow the selected planning mode (expected, robust or cautious). The label is relative to the models in the dataset for that task.
+
+## 10. Footprint report (`rightsize/report.py`)
+
+A team plan is exported as a PDF (settings, plan vs baseline per month and per year for carbon, energy and water, traffic split, notes) or a CSV (one row per task and model, then plan and baseline totals). Totals are the per-query impact times the monthly volume; the baseline is the best usable model for each task under the same latency and provider limits.
+
+## 11. Command-line interface (`rightsize/cli.py`)
 
 `python -m rightsize` exposes the decisions to developers and scripts: `tasks`, `recommend`, `route` and `plan`, each with a `--json` option. It uses the same code path as the app (`rightsize/service.py`).
 
-## 10. Limitations
+## 12. Limitations
 
 - Footprints are modelled estimates from the dataset, not meter readings.
 - Benchmarks approximate real task quality; users can raise the quality floor.
 - Part of the gap between models comes from the host's grid carbon intensity, not from the model; minimising energy instead of carbon separates the two.
 - The backtest covers about seven months of fresh data and 8 tasks with equal weights.
-- The router is a keyword heuristic evaluated on prompts written by its authors; misrouted requests can be corrected by the user.
+- The router and its difficulty estimate are keyword heuristics evaluated on prompts written by their authors; users can correct both.
+- The eco-label ranks models against each other, not against an absolute standard.
 
-## 11. Human review
+## 13. Human review
 
 RightSize recommends; people decide. In a team deployment, an administrator approves each weekly policy change, and users can override any routing decision. Recommendations based on imputed quality scores are flagged.

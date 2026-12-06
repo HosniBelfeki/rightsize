@@ -1,41 +1,41 @@
-task,lang,prompt
-coding,en,"Fix the off-by-one error in this loop"
-coding,en,"How do I parse a JSON file in Go?"
-coding,fr,"Optimise cette boucle Python qui est trop lente"
-coding,en,"Write a regex that validates an email address"
-coding,en,"My Flask app returns a 500 error on POST requests"
-agentic,en,"Automate posting our release notes to Slack after each deployment"
-agentic,en,"Use the command line to back up the database every night"
-agentic,fr,"Crée un agent qui répond aux questions des clients avec notre FAQ"
-agentic,en,"Fetch the data from three APIs, merge it and upload the result"
-agentic,en,"Execute the migration steps one by one and stop if any step fails"
-reasoning,en,"Why is our cloud bill 40% higher this month?"
-reasoning,en,"Compare PostgreSQL and MongoDB for an analytics workload"
-reasoning,fr,"Analyse les forces et faiblesses de notre stratégie marketing"
-reasoning,en,"Evaluate the risks of launching the product in two markets at once"
-reasoning,en,"Explain the physics behind how airplanes generate lift"
-math,en,"Solve the equation 5x + 3 = 2x - 9"
-math,en,"What is the expected value of rolling two dice?"
-math,fr,"Calcule la dérivée de x au cube moins 4x"
-math,en,"Prove that there are infinitely many prime numbers"
-math,en,"Compute the standard deviation of 2, 4, 4, 4, 5, 5, 7, 9"
-writing,en,"Write a thank-you note to my colleague for her help"
-writing,en,"Make this email sound friendlier"
-writing,fr,"Rédige une annonce pour recruter un développeur"
-writing,en,"Translate this sentence into French"
-writing,en,"Write a short product description for a reusable water bottle"
-long_context,en,"Summarise this 50-page research paper"
-long_context,en,"Here is the transcript of the interview, pull out the key quotes"
-long_context,fr,"Analyse ce document de 30 pages et liste les obligations du fournisseur"
-long_context,en,"Read the attached terms and conditions and flag anything unusual"
-long_context,en,"Go through the whole log file and find the first error"
-factual,en,"What is the tallest mountain in Africa?"
-factual,en,"Who painted the Mona Lisa?"
-factual,fr,"Quelle est la monnaie du Japon ?"
-factual,en,"When was the first iPhone released?"
-factual,en,"What does GDP stand for?"
-general,en,"What are some good habits for better sleep?"
-general,en,"Plan a weekend for a family with two kids"
-general,fr,"Donne-moi des conseils pour un entretien d'embauche"
-general,en,"Suggest a theme for our end-of-year party"
-general,en,"I have a free afternoon, what could I do?"
+task,difficulty,lang,prompt
+coding,easy,en,Fix the off-by-one error in this loop
+coding,easy,en,How do I parse a JSON file in Go?
+coding,medium,fr,Optimise cette boucle Python qui est trop lente
+coding,easy,en,Write a regex that validates an email address
+coding,medium,en,My Flask app returns a 500 error on POST requests
+agentic,medium,en,Automate posting our release notes to Slack after each deployment
+agentic,medium,en,Use the command line to back up the database every night
+agentic,hard,fr,Crée un agent qui répond aux questions des clients avec notre FAQ
+agentic,medium,en,"Fetch the data from three APIs, merge it and upload the result"
+agentic,hard,en,Execute the migration steps one by one and stop if any step fails
+reasoning,medium,en,Why is our cloud bill 40% higher this month?
+reasoning,medium,en,Compare PostgreSQL and MongoDB for an analytics workload
+reasoning,medium,fr,Analyse les forces et faiblesses de notre stratégie marketing
+reasoning,hard,en,Evaluate the risks of launching the product in two markets at once
+reasoning,medium,en,Explain the physics behind how airplanes generate lift
+math,easy,en,Solve the equation 5x + 3 = 2x - 9
+math,easy,en,What is the expected value of rolling two dice?
+math,easy,fr,Calcule la dérivée de x au cube moins 4x
+math,hard,en,Prove that there are infinitely many prime numbers
+math,easy,en,"Compute the standard deviation of 2, 4, 4, 4, 5, 5, 7, 9"
+writing,easy,en,Write a thank-you note to my colleague for her help
+writing,easy,en,Make this email sound friendlier
+writing,easy,fr,Rédige une annonce pour recruter un développeur
+writing,easy,en,Translate this sentence into French
+writing,easy,en,Write a short product description for a reusable water bottle
+long_context,medium,en,Summarise this 50-page research paper
+long_context,medium,en,"Here is the transcript of the interview, pull out the key quotes"
+long_context,hard,fr,Analyse ce document de 30 pages et liste les obligations du fournisseur
+long_context,hard,en,Read the attached terms and conditions and flag anything unusual
+long_context,medium,en,Go through the whole log file and find the first error
+factual,easy,en,What is the tallest mountain in Africa?
+factual,easy,en,Who painted the Mona Lisa?
+factual,easy,fr,Quelle est la monnaie du Japon ?
+factual,easy,en,When was the first iPhone released?
+factual,easy,en,What does GDP stand for?
+general,easy,en,What are some good habits for better sleep?
+general,medium,en,Plan a weekend for a family with two kids
+general,easy,fr,Donne-moi des conseils pour un entretien d'embauche
+general,easy,en,Suggest a theme for our end-of-year party
+general,easy,en,"I have a free afternoon, what could I do?"

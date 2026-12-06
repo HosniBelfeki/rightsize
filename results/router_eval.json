@@ -27,7 +27,31 @@
         "predicted": "factual",
         "prompt": "Tell me a fun fact to start my presentation"
       }
-    ]
+    ],
+    "difficulty": {
+      "accuracy": 0.575,
+      "within_one_level": 1.0,
+      "under_rated": 0.175,
+      "over_rated": 0.25,
+      "hard_rated_easy": 0,
+      "confusion": {
+        "easy": {
+          "easy": 13,
+          "medium": 20,
+          "hard": 0
+        },
+        "medium": {
+          "easy": 1,
+          "medium": 28,
+          "hard": 0
+        },
+        "hard": {
+          "easy": 0,
+          "medium": 13,
+          "hard": 5
+        }
+      }
+    }
   },
   "dev": {
     "n": 40,
@@ -52,6 +76,30 @@
         "predicted": "writing",
         "prompt": "Write a regex that validates an email address"
       }
-    ]
+    ],
+    "difficulty": {
+      "accuracy": 0.425,
+      "within_one_level": 1.0,
+      "under_rated": 0.125,
+      "over_rated": 0.45,
+      "hard_rated_easy": 0,
+      "confusion": {
+        "easy": {
+          "easy": 4,
+          "medium": 17,
+          "hard": 0
+        },
+        "medium": {
+          "easy": 0,
+          "medium": 12,
+          "hard": 1
+        },
+        "hard": {
+          "easy": 0,
+          "medium": 5,
+          "hard": 1
+        }
+      }
+    }
   }
 }

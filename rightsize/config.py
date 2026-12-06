@@ -137,6 +137,11 @@ TASKS: dict[str, Task] = {
 
 # Defaults used by the backtest and the app.
 DEFAULT_QUALITY_FLOOR = 0.90
+
+# Quality floor applied to a request according to its detected difficulty: easy requests do not need the best model,
+# hard ones keep close to it. The backtest's sensitivity analysis measures the effect of each floor.
+DIFFICULTY_ORDER = ["easy", "medium", "hard"]
+DIFFICULTY_FLOOR = {"easy": 0.80, "medium": 0.90, "hard": 0.95}
 DEFAULT_MAX_TTFT = 30.0
 DEFAULT_LENGTH = "Medium"
 HORIZON_DAYS = 7
