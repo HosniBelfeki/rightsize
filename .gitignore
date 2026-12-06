@@ -34,3 +34,6 @@ deploy/.env.cloud
 console/node_modules/
 console/dist/
 console/*.tsbuildinfo
+
+# Precomputed data for the static Console demo (deploy/export_console_demo.py)
+console/public/demo/

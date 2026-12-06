@@ -293,6 +293,14 @@ async function handle(method: string, fullPath: string, body: any): Promise<Res>
     return ok(null, 204);
   }
   if (method === "GET" && path === "/api/me") return ok(me(email));
+  if (method === "GET" && path === "/api/recommend") {
+    // Precomputed by deploy/export_console_demo.py with the Python engine; floors snap to 80, 85, 90 or 95%.
+    const floor = Math.min(95, Math.max(80, Math.round((Number(q.get("floor") ?? 0.9) * 100) / 5) * 5));
+    const file = [q.get("task") ?? "coding", q.get("metric") ?? "carbon", q.get("mode") ?? "robust", q.get("length") ?? "Medium", floor].join("_");
+    const res = await fetch(`/demo/recommend/${file}.json`);
+    if (!res.ok) return fail(404, "This combination is not in the static demo.", "not_found");
+    return ok(await res.json());
+  }
 
   if (path === "/api/projects" && method === "POST") {
     if (org.is_demo) return demoBlock();

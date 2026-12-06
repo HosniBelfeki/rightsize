@@ -4,7 +4,7 @@ import { Empty, PageHeader, Section } from "@/components/page";
 import { GradeLadder, GradeTab } from "@/components/ui/grade";
 import { Select } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
-import { api, errorMessage } from "@/lib/api";
+import { api, errorMessage, isStaticDemo } from "@/lib/api";
 import { GRADE_COLOR, TASK_LABEL } from "@/lib/format";
 import type { AnswerLength, Metric, ModelPoint, PlanningMode, PointStatus, Recommendation, Unit } from "@/lib/types";
 
@@ -72,8 +72,8 @@ export function ModelsPage() {
             ))}
           </Select>
         </div>
-        <Slider id="floor" label="Minimum quality" value={floor} min={50} max={100} step={1} onChange={setFloor} suffix="% of best" />
-        <Slider id="ttft" label="Max wait for first token" value={maxTtft} min={5} max={60} step={1} onChange={setMaxTtft} suffix=" s" />
+        <Slider id="floor" label="Minimum quality" value={floor} min={isStaticDemo ? 80 : 50} max={isStaticDemo ? 95 : 100} step={isStaticDemo ? 5 : 1} onChange={setFloor} suffix="% of best" />
+        <Slider id="ttft" label="Max wait for first token" value={maxTtft} min={5} max={60} step={1} onChange={setMaxTtft} suffix=" s" disabled={isStaticDemo} />
         <div>
           <p className="label mb-2">Answer length</p>
           <Segmented
@@ -101,6 +101,7 @@ function Slider({
   step,
   onChange,
   suffix,
+  disabled,
 }: {
   id: string;
   label: string;
@@ -110,6 +111,7 @@ function Slider({
   step: number;
   onChange: (v: number) => void;
   suffix: string;
+  disabled?: boolean;
 }) {
   return (
     <div>
@@ -130,7 +132,9 @@ function Slider({
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full cursor-pointer accent-[#15201A]"
+        disabled={disabled}
+        title={disabled ? "Fixed at 30 s in the static demo" : undefined}
+        className="w-full cursor-pointer accent-[#15201A] disabled:cursor-not-allowed disabled:opacity-50"
       />
     </div>
   );
