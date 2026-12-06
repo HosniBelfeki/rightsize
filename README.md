@@ -2,6 +2,8 @@
 
 **Right-size every AI request.** RightSize recommends, for each task, the LLM configuration (model and reasoning effort) with the smallest environmental footprint that still meets the user's quality and speed requirements, and keeps that recommendation up to date as footprints drift.
 
+**Live:** [landing page](https://rightsize-eta.vercel.app) · [Console demo](https://rightsize-console.vercel.app)
+
 It works on `master_environmental_dataset.csv`: daily snapshots (September 2025 to November 2026) of 82 commercial language models from 8 providers, with their benchmark scores, speed, and estimated energy, carbon and water footprint per query.
 
 | | |
@@ -213,6 +215,8 @@ Security and privacy: the upstream key is read from the environment and never lo
 
 The same proxy can run for several teams. Set `RIGHTSIZE_DATABASE` and `python -m rightsize serve` starts RightSize Cloud: organizations, projects and access tokens, a per-project routing policy and monthly budget, a decision log that never stores prompts, and a web Console. Passwords are hashed with scrypt, stored upstream keys are encrypted, and client addresses are kept only as keyed hashes. It is a single-server demo deployment (`Dockerfile.cloud`, `deploy/`), not a production service yet.
 
+A static demo of the Console, with sample data and no sign-up, is live at **<https://rightsize-console.vercel.app>**.
+
 The Console's **Models** page is the model explorer from the dashboard: pick a task, a quality floor, a latency limit and an answer length, and see the recommended model, the model it replaces, the quality vs footprint chart, the options table and the A to E eco-labels. **Overview** shows the footprint avoided, requests, cost and budget of a project; **Live**, **Playground**, **Access tokens** and **Settings** cover the rest.
 
 ![Console: Models page](docs/images/console-models.png)
@@ -229,7 +233,7 @@ RIGHTSIZE_DATABASE=cloud.db RIGHTSIZE_SECRET_KEY=<random> python -m rightsize se
 
 ## Run it
 
-A step-by-step self-hosting guide (install, web app, routing proxy, forward mode, network access, Docker, configuration and troubleshooting) is in [`site/self-hosting.html`](site/self-hosting.html), next to the project's landing page, [`site/index.html`](site/index.html). Both are static pages: open them in a browser, or serve the folder with `python -m http.server -d site 8000`.
+A step-by-step self-hosting guide (install, web app, routing proxy, forward mode, network access, Docker, configuration and troubleshooting) is in [`site/self-hosting.html`](site/self-hosting.html), next to the project's landing page, [`site/index.html`](site/index.html) (live at <https://rightsize-eta.vercel.app>). Both are static pages: open them in a browser, or serve the folder with `python -m http.server -d site 8000`.
 
 Requirements: Python 3.11 or later (tested on 3.12). No GPU, no API key.
 
