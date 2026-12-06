@@ -139,3 +139,15 @@ def test_router_accuracy_on_held_out_set():
     report = R.evaluate(C.ROUTER_EVAL_DIR / "test.csv")
     assert report["n"] == 80
     assert report["accuracy"] >= 0.9  # regression guard; 0.975 when the keywords were frozen
+
+
+def test_each_length_uses_its_own_latest_snapshot(clean):
+    from rightsize import service
+
+    # Make Short rows stop 30 days before the end, as Extra Long rows do in the real dataset.
+    cutoff = clean[C.DATE].max() - pd.Timedelta(days=30)
+    df = clean[~((clean[C.LENGTH] == "Short") & (clean[C.DATE] > cutoff))]
+    assert service.latest_date(df, "Short") == cutoff
+    assert not service.latest_candidates("Short", df).empty
+    with pytest.raises(ValueError):
+        service.latest_date(df, "Extra Long")
