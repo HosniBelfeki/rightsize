@@ -215,7 +215,7 @@ Security and privacy: the upstream key is read from the environment and never lo
 
 The same proxy can run for several teams. Set `RIGHTSIZE_DATABASE` and `python -m rightsize serve` starts RightSize Cloud: organizations, projects and access tokens, a per-project routing policy and monthly budget, a decision log that never stores prompts, and a web Console. Passwords are hashed with scrypt, stored upstream keys are encrypted, and client addresses are kept only as keyed hashes. It is a single-server demo deployment (`Dockerfile.cloud`, `deploy/`), not a production service yet.
 
-A static demo of the Console, with sample data and no sign-up, is live at **<https://rightsize-console.vercel.app>**.
+A static, read-only demo of the Console (in-memory demo API, precomputed recommendations, no backend) is live at **<https://rightsize-console.vercel.app>**.
 
 The Console's **Models** page is the model explorer from the dashboard: pick a task, a quality floor, a latency limit and an answer length, and see the recommended model, the model it replaces, the quality vs footprint chart, the options table and the A to E eco-labels. **Overview** shows the footprint avoided, requests, cost and budget of a project; **Live**, **Playground**, **Access tokens** and **Settings** cover the rest.
 
