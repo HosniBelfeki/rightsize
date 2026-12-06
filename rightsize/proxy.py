@@ -1,12 +1,14 @@
-"""OpenAI-compatible routing proxy: RightSize applied to live requests.
+"""Routing proxy, OpenAI- and Anthropic-compatible: RightSize applied to live requests.
 
-Point any OpenAI client at the proxy and ask for the model ``rightsize/auto``. For each request the proxy detects the
-task, difficulty and expected answer length, picks the lowest-footprint model that meets the quality floor for that
-difficulty, and either answers with the decision (dry run) or forwards the request to that model (forward mode).
+Point any OpenAI client (``/v1/chat/completions``) or Anthropic client such as Claude Code (``/v1/messages``) at the
+proxy and ask for the model ``rightsize/auto``. For each request the proxy detects the task, difficulty and expected
+answer length, picks the lowest-footprint model that meets the quality floor for that difficulty, and either answers
+with the decision (dry run) or forwards the request to that model (forward mode).
 
-Forward mode sends requests to an OpenAI-compatible upstream, by default Vercel AI Gateway
+Forward mode sends requests to an upstream that speaks both formats, by default Vercel AI Gateway
 (https://ai-gateway.vercel.sh/v1), which serves models from many providers behind one API key. The proxy only routes
-to models the upstream lists in ``GET /v1/models``.
+to models the upstream lists in ``GET /v1/models``. Only the model is changed: tools, streaming and every other
+field pass through.
 
 Security and privacy:
 
@@ -64,8 +66,48 @@ THINKING_TTFT_S = 5.0
 # When the upstream refuses a model (blocked in the region, missing, rate-limited or down), try the next-greenest model
 # that meets the floor. Models refused for access reasons are skipped for a while, once another model has succeeded.
 MAX_FALLBACKS = 2
-FALLBACK_STATUS = {400, 403, 404, 429, 500, 502, 503}
-COOLDOWN_STATUS = {400, 403, 404}
+# 410 Gone: the provider retired the model.
+FALLBACK_STATUS = {400, 403, 404, 410, 429, 500, 502, 503}
+COOLDOWN_STATUS = {400, 403, 404, 410}
+# Answer lengths do not all end on the same day (Extra Long rows stop months before the others). Data this much older
+# than the freshest snapshot still lists models the upstream has since retired, so the nearest current length is used.
+STALE_SNAPSHOT_DAYS = 30
+ANTHROPIC_VERSION = "2023-06-01"
+# The two request formats the proxy speaks, and where each goes upstream.
+OPENAI, ANTHROPIC = "openai", "anthropic"
+UPSTREAM_PATHS = {OPENAI: "/chat/completions", ANTHROPIC: "/messages"}
+# Anthropic error types by HTTP status (https://docs.anthropic.com/en/api/errors).
+ANTHROPIC_ERRORS = {
+    400: "invalid_request_error",
+    401: "authentication_error",
+    402: "billing_error",
+    403: "permission_error",
+    404: "not_found_error",
+    413: "request_too_large",
+    422: "invalid_request_error",
+    429: "rate_limit_error",
+    529: "overloaded_error",
+}
+# Coding agents and SDKs, recognised from the User-Agent header (most specific first).
+CLIENTS = (
+    ("claude-cli", "claude-code"),
+    ("claude-code", "claude-code"),
+    ("opencode", "opencode"),
+    ("cursor", "cursor"),
+    ("cline", "cline"),
+    ("roo", "roo-code"),
+    ("continue", "continue"),
+    ("aider", "aider"),
+    ("anthropic", "anthropic-sdk"),
+    ("openai", "openai-sdk"),
+    ("ai-sdk", "vercel-ai-sdk"),
+    ("langchain", "langchain"),
+    ("curl", "curl"),
+    ("python-httpx", "python"),
+    ("python-requests", "python"),
+    ("node", "node"),
+)
+_REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.DOTALL)
 COOLDOWN_S = 3600
 OBJECTIVES = ("balanced", "carbon", "cost")
 CHARS_PER_TOKEN = 4  # rough size of a token, used to estimate the input tokens of a request
@@ -94,8 +136,36 @@ class ProxyError(Exception):
         self.status, self.message, self.kind, self.code = status, message, kind, code
 
 
-def _error_response(exc: ProxyError) -> JSONResponse:
+def _error_response(exc: ProxyError, anthropic: bool = False) -> JSONResponse:
+    """The error in the client's format: OpenAI (default) or Anthropic, for requests to /v1/messages."""
+    if anthropic:
+        kind = ANTHROPIC_ERRORS.get(exc.status, "api_error")
+        return JSONResponse({"type": "error", "error": {"type": kind, "message": exc.message}}, status_code=exc.status)
     return JSONResponse({"error": {"message": exc.message, "type": exc.kind, "code": exc.code}}, status_code=exc.status)
+
+
+def client_name(user_agent: str | None) -> str:
+    """Short name of the calling agent or SDK, from its User-Agent ("other" when unknown)."""
+    agent = (user_agent or "").lower()
+    return next((name for marker, name in CLIENTS if marker in agent), "other" if agent else "unknown")
+
+
+def reported_cost(event: object) -> float | None:
+    """Dollar cost an upstream reports in a response or stream event (Vercel AI Gateway: OpenAI ``usage.cost``,
+    Anthropic ``provider_metadata.gateway.cost``)."""
+    if not isinstance(event, dict):
+        return None
+    usage, meta = event.get("usage"), event.get("provider_metadata")
+    gateway = meta.get("gateway") if isinstance(meta, dict) else None
+    values = [usage.get("cost") if isinstance(usage, dict) else None]
+    values.append(gateway.get("cost") if isinstance(gateway, dict) else None)
+    for value in values:
+        try:
+            if value is not None:
+                return float(value)
+        except (TypeError, ValueError):
+            continue
+    return None
 
 
 @dataclass
@@ -230,13 +300,31 @@ def parse_prices(models: list[dict]) -> dict[str, tuple[float, float]]:
 
 
 def estimate_tokens(body: dict, length: str) -> tuple[int, int]:
-    """Rough (input, output) token counts of a request: its messages and tools, and the expected answer length."""
-    size = len(json.dumps([body.get("messages", []), body.get("tools", [])], ensure_ascii=False))
-    return max(1, size // CHARS_PER_TOKEN), C.LENGTH_TOKENS[length]
+    """Rough (input, output) token counts of a request: its system prompt, messages and tools, and the expected answer
+    length. Anthropic requests carry the system prompt outside the messages."""
+    return input_tokens(body), C.LENGTH_TOKENS[length]
 
 
-def session_key(messages: list) -> str | None:
-    """Stable identifier of a conversation: a hash of its system prompt and first user message (never stored as text)."""
+def input_tokens(body: dict) -> int:
+    """Rough input token count of a request (about four characters per token)."""
+    parts = [body.get("system", ""), body.get("messages", []), body.get("tools", [])]
+    return max(1, len(json.dumps(parts, ensure_ascii=False)) // CHARS_PER_TOKEN)
+
+
+def _content_text(content: object) -> str:
+    """Text of a message content: a string, or the text blocks of a list (tool calls and results are left out)."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return " ".join(p.get("text", "") for p in content if isinstance(p, dict) and p.get("type") == "text")
+    return ""
+
+
+def session_key(messages: list, system: object = None) -> str | None:
+    """Stable identifier of a conversation: a hash of its system prompt and first user message (never stored as text).
+
+    ``system`` is the top-level system prompt of Anthropic requests; OpenAI requests carry it as a message.
+    """
 
     def text_of(message: dict) -> str:
         content = message.get("content")
@@ -244,7 +332,8 @@ def session_key(messages: list) -> str | None:
             return " ".join(p.get("text", "") for p in content if isinstance(p, dict))
         return content if isinstance(content, str) else ""
 
-    system = next((text_of(m) for m in messages if isinstance(m, dict) and m.get("role") == "system"), "")
+    system = _content_text(system) if system else ""
+    system = system or next((text_of(m) for m in messages if isinstance(m, dict) and m.get("role") == "system"), "")
     first_user = next((text_of(m) for m in messages if isinstance(m, dict) and m.get("role") == "user"), None)
     if first_user is None:
         return None
@@ -265,20 +354,22 @@ def thinking_models(cand: pd.DataFrame) -> pd.Series:
 
 
 def _prompt_text(messages: list) -> str:
-    """Text of the last user message (falls back to every message), from string or multi-part contents."""
+    """Text of the latest request a person wrote, used to detect the task and difficulty.
+
+    Coding agents add messages that are not the person's request: tool results (Anthropic ``tool_result`` blocks,
+    OpenAI ``tool`` messages) and ``<system-reminder>`` notes. Those are skipped, so every step of an agent's work is
+    routed on the request that started it. Falls back to the text of every message.
+    """
 
     def text_of(message: dict) -> str:
-        content = message.get("content")
-        if isinstance(content, str):
-            return content
-        if isinstance(content, list):
-            return " ".join(p.get("text", "") for p in content if isinstance(p, dict) and p.get("type") == "text")
-        return ""
+        return _REMINDER.sub(" ", _content_text(message.get("content"))).strip()
 
-    users = [m for m in messages if isinstance(m, dict) and m.get("role") == "user"]
-    if users:
-        return text_of(users[-1])
-    return " ".join(text_of(m) for m in messages if isinstance(m, dict))
+    for message in reversed(messages):
+        if isinstance(message, dict) and message.get("role") == "user":
+            text = text_of(message)
+            if text:
+                return text
+    return " ".join(text_of(m) for m in messages if isinstance(m, dict)).strip()
 
 
 @dataclass
@@ -302,6 +393,10 @@ class Decision:
     baseline_cost_usd: float | None = None
     session: str | None = None
     sticky: bool = False
+    # Per-query footprint of the chosen model and of the baseline on every metric: {"carbon": ..., "energy": ...}.
+    impacts: dict[str, float] = field(default_factory=dict)
+    baseline_impacts: dict[str, float] = field(default_factory=dict)
+    requested_length: str | None = None
 
     def switch_to(self, alternative: dict, failed: list[str]) -> Decision:
         """The same decision served by the next-greenest qualifying model."""
@@ -338,6 +433,16 @@ class Decision:
             "baseline_est_cost_usd": None if self.baseline_cost_usd is None else round(self.baseline_cost_usd, 6),
             "cost_savings_pct": None if self.cost_savings is None else round(self.cost_savings * 100, 1),
             "session_affinity": self.sticky,
+            "requested_length": self.requested_length or self.length,
+            "footprint": {
+                name: {
+                    "unit": C.IMPACTS[name]["unit"],
+                    "model": round(self.impacts[name], 5),
+                    "baseline": round(self.baseline_impacts.get(name, float("nan")), 5),
+                }
+                for name in C.IMPACTS
+                if name in self.impacts
+            },
         }
 
     def headers(self) -> dict[str, str]:
@@ -357,6 +462,7 @@ class RoutingEngine:
         self.settings = settings
         self._candidates_fn = candidates_fn or service.latest_candidates
         self._candidates: dict[str, pd.DataFrame] = {}
+        self._data_length: dict[str, str] = {}
         self._mapping: dict[str, str] | None = None
         self._mapping_at = 0.0
         self._cooldown: dict[str, float] = {}
@@ -387,8 +493,53 @@ class RoutingEngine:
 
     def candidates(self, length: str) -> pd.DataFrame:
         if length not in self._candidates:
-            self._candidates[length] = self._candidates_fn(length)
+            try:
+                self._candidates[length] = self._candidates_fn(length)
+            except ValueError:  # the dataset has no rows for this answer length
+                self._candidates[length] = pd.DataFrame()
         return self._candidates[length]
+
+    def data_length(self, length: str) -> str:
+        """The answer length whose snapshot routes a request: ``length`` itself, unless its data is missing or more than
+        STALE_SNAPSHOT_DAYS older than the freshest snapshot. Then the nearest length with current data is used (a
+        longer one on ties), so a request is never routed on a catalogue of models the providers have since retired.
+        """
+        if length in self._data_length:
+            return self._data_length[length]
+
+        def snapshot_date(name: str) -> pd.Timestamp | None:
+            """Latest snapshot date; None without data, NaT when the frame carries no date (treated as current)."""
+            cand = self.candidates(name)
+            if cand.empty:
+                return None
+            return pd.Timestamp(cand[C.DATE].max()) if C.DATE in cand else pd.NaT
+
+        dates = {name: snapshot_date(name) for name in C.LENGTH_ORDER}
+        known = [d for d in dates.values() if d is not None and not pd.isna(d)]
+        newest = max(known) if known else None
+
+        def current(name: str) -> bool:
+            date = dates.get(name)
+            if date is None:
+                return False
+            return pd.isna(date) or newest is None or (newest - date).days <= STALE_SNAPSHOT_DAYS
+
+        chosen = length
+        if not current(length):
+            index = C.LENGTH_ORDER.index(length)
+            usable = [name for name in C.LENGTH_ORDER if current(name)]
+            usable.sort(key=lambda name: (abs(C.LENGTH_ORDER.index(name) - index), -C.LENGTH_ORDER.index(name)))
+            if usable:
+                chosen = usable[0]
+                latest = dates.get(length)
+                log.info(
+                    "%s answers have no current snapshot (latest: %s); routing them with %s data",
+                    length,
+                    latest.date() if latest is not None else "none",
+                    chosen,
+                )
+        self._data_length[length] = chosen
+        return chosen
 
     def set_upstream_models(
         self, upstream_ids: list[str], prices: dict[str, tuple[float, float]] | None = None
@@ -419,7 +570,8 @@ class RoutingEngine:
         settings = settings or self.settings
         route = R.route(prompt)
         task = forced_task or route.task
-        length = _length_from_request(body, route.length)
+        requested_length = _length_from_request(body, route.length)
+        length = self.data_length(requested_length)
         cand = self.candidates(length)
         if cand.empty:
             raise ProxyError(503, f"No snapshot data for {length} answers.", "server_error")
@@ -458,7 +610,7 @@ class RoutingEngine:
             feasible = feasible.sort_values(["score", "impact"], na_position="last")
         else:
             objective = "carbon"  # no prices (dry run, or the upstream publishes none): rank by footprint only
-        session = session_key(body.get("messages", []))
+        session = session_key(body.get("messages", []), body.get("system"))
         if session and scope:
             session = f"{scope}:{session}"
         keep = self.preferred(session)
@@ -474,6 +626,14 @@ class RoutingEngine:
         def as_cost(value: float) -> float | None:
             return None if pd.isna(value) else float(value)
 
+        def footprint(row: pd.Series) -> dict[str, float]:
+            """Per-query carbon, energy and water of one model, in the configured planning mode."""
+            frame = row.to_frame().T
+            try:
+                return {name: float(O.impact(frame, name, settings.planning_mode).iloc[0]) for name in C.IMPACTS}
+            except (KeyError, TypeError, ValueError):
+                return {}
+
         alternatives = [
             {
                 "model": row[C.MODEL],
@@ -482,6 +642,7 @@ class RoutingEngine:
                 "impact": float(row["impact"]),
                 "quality_kept": float(row["quality_vs_best"]),
                 "est_cost_usd": as_cost(row["est_cost"]),
+                "impacts": footprint(row),
             }
             for _, row in feasible.iloc[1 : 1 + MAX_FALLBACKS].iterrows()
         ]
@@ -504,6 +665,9 @@ class RoutingEngine:
             baseline_cost_usd=as_cost(baseline_cost),
             session=session,
             sticky=sticky,
+            impacts=footprint(choice),
+            baseline_impacts=footprint(rec.baseline),
+            requested_length=requested_length,
         )
 
 
@@ -523,17 +687,15 @@ class Stats:
     cost_reports: int = 0
     lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
 
-    async def add_cost(self, usage: object) -> None:
-        """Add the cost an upstream reports in a response's ``usage`` block (Vercel AI Gateway includes it)."""
-        if not isinstance(usage, dict):
-            return
-        try:
-            cost = float(usage.get("cost"))
-        except (TypeError, ValueError):
-            return
+    async def add_cost(self, event: object) -> float | None:
+        """Add the cost an upstream reports in a response or stream event (see ``reported_cost``); returns it."""
+        cost = reported_cost(event)
+        if cost is None:
+            return None
         async with self.lock:
             self.cost_usd += cost
             self.cost_reports += 1
+        return cost
 
     async def record(self, decision: Decision | None) -> None:
         async with self.lock:
@@ -607,10 +769,15 @@ def create_app(
     settings: ProxySettings | None = None,
     candidates_fn: Callable[[str], pd.DataFrame] | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
+    usage_sink: Callable[[dict], object] | None = None,
     tenancy: Tenancy | None = None,
 ) -> FastAPI:
-    """Build the proxy application. ``candidates_fn`` and ``transport`` exist so tests run without data or network;
-    ``tenancy`` makes the proxy multi-tenant (RightSize Cloud)."""
+    """Build the proxy application. ``candidates_fn`` and ``transport`` exist so tests run without data or network.
+
+    ``usage_sink`` receives one event per answered request (see ``usage_event``: routing decision, status, latency,
+    tokens, reported cost; never the prompt or the answer). It may be a function or a coroutine function.
+    ``tenancy`` makes the proxy multi-tenant (RightSize Cloud).
+    """
     settings = settings or ProxySettings.from_env()
     engine = RoutingEngine(settings, candidates_fn)
     stats = Stats()
@@ -626,10 +793,12 @@ def create_app(
     app.state.engine, app.state.stats, app.state.settings = engine, stats, settings
 
     def check_auth(request: Request) -> None:
+        """Require the proxy token when one is set: ``Authorization: Bearer`` (OpenAI clients) or ``x-api-key``
+        (Anthropic clients such as Claude Code with ANTHROPIC_API_KEY)."""
         if not settings.access_token:
             return
         header = request.headers.get("authorization", "")
-        token = header[7:] if header.lower().startswith("bearer ") else ""
+        token = header[7:] if header.lower().startswith("bearer ") else request.headers.get("x-api-key", "")
         if not hmac.compare_digest(token.encode(), settings.access_token.encode()):
             raise ProxyError(401, "Invalid or missing proxy token.", "authentication_error", "invalid_api_key")
 
@@ -650,8 +819,14 @@ def create_app(
                 "budget_exceeded",
             )
 
-    def upstream_headers(s: ProxySettings) -> dict[str, str]:
-        return {"Authorization": f"Bearer {s.upstream_key}", "Content-Type": "application/json"}
+    def upstream_headers(s: ProxySettings, request: Request | None = None, api: str = OPENAI) -> dict[str, str]:
+        headers = {"Authorization": f"Bearer {s.upstream_key}", "Content-Type": "application/json"}
+        if api == ANTHROPIC:
+            incoming = request.headers if request is not None else {}
+            headers["anthropic-version"] = incoming.get("anthropic-version") or ANTHROPIC_VERSION
+            if incoming.get("anthropic-beta"):
+                headers["anthropic-beta"] = incoming["anthropic-beta"]
+        return headers
 
     async def refresh_upstream_models(tenant: Tenant, client: httpx.AsyncClient) -> None:
         if tenant.engine.mapping_is_fresh():
@@ -672,16 +847,83 @@ def create_app(
         models = [m for m in response.json().get("data", []) if isinstance(m, dict) and m.get("id")]
         tenant.engine.set_upstream_models([m["id"] for m in models], parse_prices(models))
 
+    async def emit(event: dict) -> None:
+        """Hand a usage event to the sink (local dashboard, hosted logs). A failing sink never fails the request."""
+        if usage_sink is None:
+            return
+        try:
+            result = usage_sink(event)
+            if asyncio.iscoroutine(result):
+                await result
+        except Exception:  # noqa: BLE001 - logging must not break serving
+            log.exception("usage sink failed")
+
     async def report(tenant: Tenant, decision: Decision | None, outcome: str, usage: object, body: dict) -> None:
-        if tenant.on_done is not None:
-            try:
-                await tenant.on_done(tenant, decision, outcome, usage if isinstance(usage, dict) else None, body)
-            except Exception:  # recording must never break a reply
-                log.exception("could not record the decision")
+        """Tell the tenant's ``on_done`` hook (RightSize Cloud's decision log) how the request ended."""
+        if tenant.on_done is None:
+            return
+        try:
+            await tenant.on_done(tenant, decision, outcome, usage if isinstance(usage, dict) else None, body)
+        except Exception:  # noqa: BLE001 - recording must never break a reply
+            log.exception("could not record the decision")
+
+    def usage_event(
+        tenant: Tenant,
+        request: Request | None,
+        api: str,
+        body: dict,
+        served: Decision | None,
+        status: int,
+        started: float,
+        cost: float | None = None,
+        tokens: tuple[int | None, int | None] = (None, None),
+    ) -> dict:
+        """What is recorded about one request. Never the prompt or the answer."""
+        s = tenant.settings
+        event = {
+            "ts": time.time(),
+            "api": api,
+            "client": client_name(request.headers.get("user-agent") if request is not None else None),
+            "requested_model": str(body.get("model") or AUTO_MODEL),
+            "stream": bool(body.get("stream")),
+            "status": status,
+            "latency_ms": round((time.monotonic() - started) * 1000),
+            "cost_usd": cost,
+            "input_tokens": tokens[0],
+            "output_tokens": tokens[1],
+            "mode": s.mode,
+            "metric": s.metric,
+            "routed": served is not None,
+        }
+        if served is not None:
+            event.update(served.metadata(s.metric))
+        else:
+            event["model"] = event["upstream_model"] = event["requested_model"]
+        return event
+
+    async def finish(
+        tenant: Tenant,
+        request: Request | None,
+        api: str,
+        body: dict,
+        served: Decision | None,
+        status: int,
+        started: float,
+        cost: float | None = None,
+        tokens: tuple[int | None, int | None] = (None, None),
+        usage: object = None,
+    ) -> None:
+        """One request is over: send the usage event and the outcome to the tenant's hook."""
+        await emit(usage_event(tenant, request, api, body, served, status, started, cost, tokens))
+        if tenant.settings.mode == "dry-run":
+            outcome = "dry_run"
+        else:
+            outcome = "answered" if status < 400 else "failed"
+        await report(tenant, served, outcome, usage, body)
 
     @app.exception_handler(ProxyError)
-    async def handle_proxy_error(_: Request, exc: ProxyError) -> JSONResponse:
-        return _error_response(exc)
+    async def handle_proxy_error(request: Request, exc: ProxyError) -> JSONResponse:
+        return _error_response(exc, anthropic=request.url.path.startswith("/v1/messages"))
 
     @app.get("/health")
     async def health() -> dict:
@@ -689,9 +931,23 @@ def create_app(
 
     @app.get("/v1/models")
     async def models(request: Request) -> dict:
+        """The routing models, readable by OpenAI clients (``object``, ``owned_by``) and Anthropic clients
+        (``type``, ``display_name``, ``created_at``)."""
         await resolve(request)
-        ids = [AUTO_MODEL] + [f"{MODEL_PREFIX}{task}" for task in C.TASKS]
-        return {"object": "list", "data": [{"id": i, "object": "model", "owned_by": "rightsize"} for i in ids]}
+        names = {AUTO_MODEL: "RightSize auto (task detected per request)"}
+        names.update({f"{MODEL_PREFIX}{key}": f"RightSize {task.label}" for key, task in C.TASKS.items()})
+        data = [
+            {
+                "id": model_id,
+                "object": "model",
+                "type": "model",
+                "owned_by": "rightsize",
+                "display_name": label,
+                "created_at": "2026-01-01T00:00:00Z",
+            }
+            for model_id, label in names.items()
+        ]
+        return {"object": "list", "data": data, "has_more": False, "first_id": data[0]["id"], "last_id": data[-1]["id"]}
 
     @app.get("/stats")
     async def get_stats(request: Request) -> dict:
@@ -700,9 +956,12 @@ def create_app(
             return await tenancy.stats(tenant)
         return stats.summary(settings)
 
-    @app.post("/v1/chat/completions", response_model=None)
-    async def chat_completions(request: Request) -> Response:
-        tenant = await resolve(request)
+    def validate(body: object) -> dict:
+        if not isinstance(body, dict) or not isinstance(body.get("messages"), list) or not body["messages"]:
+            raise ProxyError(400, "'messages' must be a non-empty list.")
+        return body
+
+    async def read_body(tenant: Tenant, request: Request) -> dict:
         raw = await request.body()
         limit = tenant.settings.max_body_bytes
         if len(raw) > limit:
@@ -711,76 +970,129 @@ def create_app(
             body = json.loads(raw)
         except (json.JSONDecodeError, UnicodeDecodeError) as exc:
             raise ProxyError(400, "Request body is not valid JSON.") from exc
-        return await complete(tenant, body, request.app.state.client)
+        return validate(body)
 
-    async def complete(tenant: Tenant, body: object, client: httpx.AsyncClient) -> Response:
-        """Route and answer one chat completion request for ``tenant`` (also used by the Console's playground)."""
-        if not isinstance(body, dict) or not isinstance(body.get("messages"), list) or not body["messages"]:
-            raise ProxyError(400, "'messages' must be a non-empty list.")
+    async def route(tenant: Tenant, client: httpx.AsyncClient, body: dict) -> Decision | None:
+        """The routing decision for ``rightsize/...`` models; None for an explicit model passed through."""
         s = tenant.settings
         requested = str(body.get("model") or AUTO_MODEL)
-        decision: Decision | None = None
-        if requested.startswith(MODEL_PREFIX):
-            forced = requested[len(MODEL_PREFIX) :]
-            if forced != "auto" and forced not in C.TASKS:
-                raise ProxyError(400, f"Unknown model {requested!r}; use {AUTO_MODEL} or {MODEL_PREFIX}<task>.")
-            if s.mode == "forward":
-                check_budget(tenant)
-                await refresh_upstream_models(tenant, client)
-            prompt = _prompt_text(body["messages"])
-            decision = await asyncio.to_thread(
-                tenant.engine.decide, prompt, body, None if forced == "auto" else forced, s, tenant.scope
-            )
-            log.info(
-                "routed task=%s difficulty=%s model=%s%s carbon_savings=%.0f%% est_cost=%s",
-                decision.task,
-                decision.difficulty,
-                decision.model,
-                " (same model as earlier in this conversation)" if decision.sticky else "",
-                decision.savings * 100,
-                "n/a" if decision.est_cost_usd is None else f"${decision.est_cost_usd:.4f}",
-            )
-        elif s.mode == "dry-run":
-            raise ProxyError(400, f"Dry-run mode only routes {AUTO_MODEL} and {MODEL_PREFIX}<task> models.")
-        else:
+        if not requested.startswith(MODEL_PREFIX):
+            if s.mode == "dry-run":
+                raise ProxyError(400, f"Dry-run mode only routes {AUTO_MODEL} and {MODEL_PREFIX}<task> models.")
             check_budget(tenant)
+            return None
+        forced = requested[len(MODEL_PREFIX) :]
+        if forced != "auto" and forced not in C.TASKS:
+            raise ProxyError(400, f"Unknown model {requested!r}; use {AUTO_MODEL} or {MODEL_PREFIX}<task>.")
+        if s.mode == "forward":
+            check_budget(tenant)
+            await refresh_upstream_models(tenant, client)
+        prompt = _prompt_text(body["messages"])
+        decision = await asyncio.to_thread(
+            tenant.engine.decide, prompt, body, None if forced == "auto" else forced, s, tenant.scope
+        )
+        log.info(
+            "routed task=%s difficulty=%s model=%s%s carbon_savings=%.0f%% est_cost=%s",
+            decision.task,
+            decision.difficulty,
+            decision.model,
+            " (same model as earlier in this conversation)" if decision.sticky else "",
+            decision.savings * 100,
+            "n/a" if decision.est_cost_usd is None else f"${decision.est_cost_usd:.4f}",
+        )
+        return decision
 
+    async def serve(
+        tenant: Tenant,
+        client: httpx.AsyncClient,
+        request: Request | None,
+        body: dict,
+        api: str,
+        started: float,
+    ) -> Response:
+        """Route and answer one request for ``tenant`` in the given API format."""
+        s = tenant.settings
+        decision = await route(tenant, client, body)
         if s.mode == "dry-run":
+            assert decision is not None
             await tenant.stats.record(decision)
-            await report(tenant, decision, "dry_run", None, body)
-            return JSONResponse(_dry_run_completion(decision, s, tenant.note), headers=decision.headers())
+            await finish(tenant, request, api, body, decision, 200, started)
+            if body.get("stream"):
+                return StreamingResponse(
+                    iter(_dry_run_events(decision, s, api, tenant.note)),
+                    media_type="text/event-stream",
+                    headers=decision.headers(),
+                )
+            reply = (
+                _dry_run_message(decision, s, tenant.note)
+                if api == ANTHROPIC
+                else _dry_run_completion(decision, s, tenant.note)
+            )
+            return JSONResponse(reply, headers=decision.headers())
         try:
-            response, served = await _forward(tenant, client, body, decision)
+            return await _forward(tenant, client, request, body, decision, api, started)
         except ProxyError:
             await report(tenant, decision, "failed", None, body)
             raise
-        if response.status_code < 400:
-            await tenant.stats.record(served)
-        return response
+
+    async def complete(tenant: Tenant, body: object, client: httpx.AsyncClient) -> Response:
+        """Route and answer one chat completion for ``tenant`` (also used by the Console's playground)."""
+        return await serve(tenant, client, None, validate(body), OPENAI, time.monotonic())
 
     app.state.complete = complete
 
-    def _payload(s: ProxySettings, body: dict, decision: Decision | None) -> dict:
+    async def handle(request: Request, api: str) -> Response:
+        started = time.monotonic()
+        tenant = await resolve(request)
+        body = await read_body(tenant, request)
+        return await serve(tenant, request.app.state.client, request, body, api, started)
+
+    @app.post("/v1/chat/completions", response_model=None)
+    async def chat_completions(request: Request) -> Response:
+        """OpenAI Chat Completions format (OpenCode, Cursor, Continue, the OpenAI SDKs...)."""
+        return await handle(request, OPENAI)
+
+    @app.post("/v1/messages", response_model=None)
+    async def messages(request: Request) -> Response:
+        """Anthropic Messages format (Claude Code, the Anthropic SDKs). The upstream (Vercel AI Gateway) serves every
+        model in this format, tools and streaming included, so only the model is changed."""
+        return await handle(request, ANTHROPIC)
+
+    @app.post("/v1/messages/count_tokens")
+    async def count_tokens(request: Request) -> dict:
+        """Estimated input tokens of an Anthropic request (about four characters per token), without a model call."""
+        tenant = await resolve(request)
+        return {"input_tokens": input_tokens(await read_body(tenant, request))}
+
+    def _payload(s: ProxySettings, body: dict, decision: Decision | None, api: str) -> dict:
         payload = dict(body)
         if decision:
             payload["model"] = decision.upstream_model
-            if s.send_reasoning_effort and decision.effort and "reasoning_effort" not in body:
+            if api == OPENAI and s.send_reasoning_effort and decision.effort and "reasoning_effort" not in body:
                 payload["reasoning_effort"] = decision.effort
         return payload
 
-    async def _send(s: ProxySettings, client: httpx.AsyncClient, payload: dict) -> httpx.Response:
-        url = f"{s.upstream_url}/chat/completions"
-        request = client.build_request("POST", url, json=payload, headers=upstream_headers(s))
+    async def _send(
+        s: ProxySettings, client: httpx.AsyncClient, request: Request | None, payload: dict, api: str
+    ) -> httpx.Response:
+        url = f"{s.upstream_url}{UPSTREAM_PATHS[api]}"
+        upstream_request = client.build_request("POST", url, json=payload, headers=upstream_headers(s, request, api))
         try:
-            return await client.send(request, stream=bool(payload.get("stream")))
+            return await client.send(upstream_request, stream=bool(payload.get("stream")))
         except httpx.TimeoutException as exc:
             raise ProxyError(504, "The upstream model did not answer in time.", "upstream_error") from exc
         except httpx.HTTPError as exc:
             raise ProxyError(502, f"Upstream request failed ({type(exc).__name__}).", "upstream_error") from exc
 
     async def _forward(
-        tenant: Tenant, client: httpx.AsyncClient, body: dict, decision: Decision | None
-    ) -> tuple[Response, Decision | None]:
+        tenant: Tenant,
+        client: httpx.AsyncClient,
+        request: Request | None,
+        body: dict,
+        decision: Decision | None,
+        api: str,
+        started: float,
+    ) -> Response:
         """Send the request upstream, falling back to the next-greenest qualifying model when one is refused."""
         s, routing = tenant.settings, tenant.engine
         attempts: list[Decision | None] = [decision]
@@ -791,7 +1103,7 @@ def create_app(
         served = decision
         for index, attempt in enumerate(attempts):
             served = replace(attempt, fallbacks=[m for m, _ in failed]) if attempt is not None else None
-            upstream = await _send(s, client, _payload(s, body, served))
+            upstream = await _send(s, client, request, _payload(s, body, served, api), api)
             is_last = index == len(attempts) - 1
             if served is None or upstream.status_code not in FALLBACK_STATUS or is_last:
                 break
@@ -800,62 +1112,96 @@ def create_app(
             failed.append((served.model, upstream.status_code))
             log.warning("model=%s returned HTTP %d upstream; trying the next model", served.model, upstream.status_code)
         assert upstream is not None
-        if upstream.status_code < 400:
+        status = upstream.status_code
+        if status < 400:
             # Another model succeeded, so the earlier refusals were about those models: skip them for a while.
-            for model, status in failed:
-                if status in COOLDOWN_STATUS:
+            for model, refused in failed:
+                if refused in COOLDOWN_STATUS:
                     routing.cool_down(model)
             if served is not None and failed:
                 routing.remember(served.session, served.model)
+            await tenant.stats.record(served)
         headers = served.headers() if served else {}
-        outcome = "answered" if upstream.status_code < 400 else "failed"
 
         streaming = upstream.headers.get("content-type", "").startswith("text/event-stream")
-        if upstream.status_code >= 400 or not streaming:
+        if status >= 400 or not streaming:
             await upstream.aread()
             await upstream.aclose()
             try:
                 data = upstream.json()
             except ValueError:
-                await report(tenant, served, outcome, None, body)
-                return Response(upstream.content, status_code=upstream.status_code, headers=headers), served
-            usage = data.get("usage") if isinstance(data, dict) else None
-            if upstream.status_code < 400 and isinstance(data, dict):
-                await tenant.stats.add_cost(usage)
-            if served and upstream.status_code < 400 and isinstance(data, dict):
+                await finish(tenant, request, api, body, served, status, started)
+                return Response(upstream.content, status_code=status, headers=headers)
+            cost = await tenant.stats.add_cost(data) if status < 400 else None
+            if served and status < 400 and isinstance(data, dict):
                 data["rightsize"] = served.metadata(s.metric)
-            await report(tenant, served, outcome, usage if upstream.status_code < 400 else None, body)
-            return JSONResponse(data, status_code=upstream.status_code, headers=headers), served
+            usage = data.get("usage") if isinstance(data, dict) and status < 400 else None
+            await finish(tenant, request, api, body, served, status, started, cost, reported_tokens(data), usage)
+            return JSONResponse(data, status_code=status, headers=headers)
 
         async def relay():
             pending = ""
-            usage = None
+            cost: float | None = None
+            tokens: tuple[int | None, int | None] = (None, None)
+            usage: object = None
             try:
                 async for chunk in upstream.aiter_bytes():
                     yield chunk
-                    # Watch the event stream for the usage block, which carries the reported cost.
+                    # Watch the event stream for usage blocks: token counts and the reported cost.
                     pending += chunk.decode("utf-8", errors="ignore")
                     *lines, pending = pending.split("\n")
                     for line in lines:
-                        if line.startswith("data:") and '"usage"' in line:
-                            try:
-                                event = json.loads(line[5:].strip())
-                            except ValueError:
-                                continue
-                            if isinstance(event, dict):
-                                usage = event.get("usage") or usage
-                                await tenant.stats.add_cost(event.get("usage"))
+                        if not line.startswith("data:") or ('"usage"' not in line and '"cost"' not in line):
+                            continue
+                        try:
+                            event = json.loads(line[5:].strip())
+                        except ValueError:
+                            continue
+                        found = await tenant.stats.add_cost(event)
+                        cost = found if found is not None else cost
+                        tokens = _merge_tokens(tokens, reported_tokens(event))
+                        if isinstance(event, dict) and isinstance(event.get("usage"), dict):
+                            usage = event["usage"]
             finally:
                 await upstream.aclose()
-                await report(tenant, served, outcome, usage, body)
+                await finish(tenant, request, api, body, served, status, started, cost, tokens, usage)
 
-        return StreamingResponse(relay(), media_type=upstream.headers["content-type"], headers=headers), served
+        return StreamingResponse(relay(), media_type=upstream.headers["content-type"], headers=headers)
 
     return app
 
 
-def _dry_run_completion(decision: Decision, settings: ProxySettings, note: str | None = None) -> dict:
-    """An OpenAI-shaped completion whose message explains the routing decision (no model is called)."""
+def reported_tokens(event: object) -> tuple[int | None, int | None]:
+    """(input, output) token counts in a response or stream event: OpenAI ``usage.prompt_tokens`` /
+    ``completion_tokens``, Anthropic ``usage.input_tokens`` / ``output_tokens`` (also inside ``message_start``)."""
+    if not isinstance(event, dict):
+        return None, None
+    usage = event.get("usage")
+    if not isinstance(usage, dict) and isinstance(event.get("message"), dict):
+        usage = event["message"].get("usage")
+    if not isinstance(usage, dict):
+        return None, None
+
+    def first_int(*keys: str) -> int | None:
+        for key in keys:
+            value = usage.get(key)
+            if isinstance(value, int) and not isinstance(value, bool):
+                return value
+        return None
+
+    return first_int("prompt_tokens", "input_tokens"), first_int("completion_tokens", "output_tokens")
+
+
+def _merge_tokens(
+    seen: tuple[int | None, int | None], new: tuple[int | None, int | None]
+) -> tuple[int | None, int | None]:
+    """Keep the largest count seen so far: streams report partial, then final, usage."""
+    return tuple(
+        max(a, b) if a is not None and b is not None else (b if b is not None else a) for a, b in zip(seen, new)
+    )
+
+
+def _dry_run_text(decision: Decision, settings: ProxySettings, note: str | None = None) -> str:
     unit = C.IMPACTS[settings.metric]["unit"]
     head = (
         f"[RightSize dry run] Task: {C.TASKS[decision.task].label}; difficulty: {decision.difficulty} "
@@ -872,13 +1218,85 @@ def _dry_run_completion(decision: Decision, settings: ProxySettings, note: str |
             f"{C.IMPACTS[settings.metric]['label'].lower()} ({decision.impact:.3f} vs {decision.baseline_impact:.3f} "
             f"{unit} per query) at {decision.quality_kept:.0%} of the quality."
         )
-    text = head + body + " " + (note or "Set AI_GATEWAY_API_KEY to forward requests.")
+    return head + body + " " + (note or "Set AI_GATEWAY_API_KEY to forward requests.")
+
+
+def _dry_run_completion(decision: Decision, settings: ProxySettings, note: str | None = None) -> dict:
+    """An OpenAI-shaped completion whose message explains the routing decision (no model is called)."""
     return {
         "id": f"chatcmpl-rightsize-{uuid.uuid4().hex[:12]}",
         "object": "chat.completion",
         "created": int(time.time()),
         "model": decision.model,
-        "choices": [{"index": 0, "message": {"role": "assistant", "content": text}, "finish_reason": "stop"}],
+        "choices": [
+            {
+                "index": 0,
+                "message": {"role": "assistant", "content": _dry_run_text(decision, settings, note)},
+                "finish_reason": "stop",
+            }
+        ],
         "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
         "rightsize": decision.metadata(settings.metric),
     }
+
+
+def _dry_run_message(decision: Decision, settings: ProxySettings, note: str | None = None) -> dict:
+    """The same explanation as an Anthropic Messages response."""
+    return {
+        "id": f"msg_rightsize_{uuid.uuid4().hex[:12]}",
+        "type": "message",
+        "role": "assistant",
+        "model": decision.model,
+        "content": [{"type": "text", "text": _dry_run_text(decision, settings, note)}],
+        "stop_reason": "end_turn",
+        "stop_sequence": None,
+        "usage": {"input_tokens": 0, "output_tokens": 0},
+        "rightsize": decision.metadata(settings.metric),
+    }
+
+
+def _dry_run_events(decision: Decision, settings: ProxySettings, api: str, note: str | None = None) -> list[str]:
+    """The dry-run explanation as a server-sent event stream, for clients that always stream."""
+    text = _dry_run_text(decision, settings, note)
+
+    def sse(data: dict, event: str | None = None) -> str:
+        return (f"event: {event}\n" if event else "") + f"data: {json.dumps(data)}\n\n"
+
+    if api == ANTHROPIC:
+        message = _dry_run_message(decision, settings, note)
+        start = {**message, "content": [], "stop_reason": None}
+        start.pop("rightsize")
+        return [
+            sse({"type": "message_start", "message": start}, "message_start"),
+            sse(
+                {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
+                "content_block_start",
+            ),
+            sse(
+                {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": text}},
+                "content_block_delta",
+            ),
+            sse({"type": "content_block_stop", "index": 0}, "content_block_stop"),
+            sse(
+                {
+                    "type": "message_delta",
+                    "delta": {"stop_reason": "end_turn", "stop_sequence": None},
+                    "usage": {"output_tokens": 0},
+                },
+                "message_delta",
+            ),
+            sse({"type": "message_stop"}, "message_stop"),
+        ]
+    chunk = {
+        "id": f"chatcmpl-rightsize-{uuid.uuid4().hex[:12]}",
+        "object": "chat.completion.chunk",
+        "created": int(time.time()),
+        "model": decision.model,
+    }
+    return [
+        sse(
+            {**chunk, "choices": [{"index": 0, "delta": {"role": "assistant", "content": text}, "finish_reason": None}]}
+        ),
+        sse({**chunk, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}),
+        "data: [DONE]\n\n",
+    ]

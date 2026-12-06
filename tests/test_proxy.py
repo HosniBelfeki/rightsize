@@ -401,3 +401,226 @@ def test_session_key_ignores_later_turns():
     assert P.session_key(base) == P.session_key(later)
     assert P.session_key([{"role": "user", "content": "another task"}]) != P.session_key(base)
     assert P.session_key([{"role": "system", "content": "s"}]) is None
+
+
+# ------------------------------------------------------------------------------------------- Anthropic format (agents)
+TOOLS = [{"name": "read_file", "description": "Read a file", "input_schema": {"type": "object", "properties": {}}}]
+CLAUDE_CODE_UA = "claude-cli/2.1.200 (external, cli)"
+
+
+class AnthropicUpstream(Upstream):
+    """A fake gateway serving the Anthropic Messages format (like Vercel AI Gateway's /v1/messages)."""
+
+    def __init__(self, models: list[str], stream: bool = False, retired: set[str] | None = None, cost: str = "0.002"):
+        super().__init__(models, stream=stream)
+        self.retired, self.cost = retired or set(), cost
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if not request.url.path.endswith("/messages"):
+            return super().__call__(request)
+        self.requests.append(request)
+        payload = json.loads(request.content)
+        if payload["model"] in self.retired:
+            return httpx.Response(410, json={"type": "error", "error": {"type": "not_found_error", "message": "gone"}})
+        gateway = {"gateway": {"cost": self.cost}}
+        if self.stream:
+            events = [
+                ("message_start", {"type": "message_start", "message": {"usage": {"input_tokens": 120}}}),
+                ("content_block_start", {"type": "content_block_start", "index": 0}),
+                (
+                    "message_delta",
+                    {
+                        "type": "message_delta",
+                        "usage": {"input_tokens": 120, "output_tokens": 7},
+                        "provider_metadata": gateway,
+                    },
+                ),
+                ("message_stop", {"type": "message_stop"}),
+            ]
+            body = "".join(f"event: {name}\ndata: {json.dumps(data)}\n\n" for name, data in events).encode()
+            return httpx.Response(200, content=body, headers={"content-type": "text/event-stream"})
+        return httpx.Response(
+            200,
+            json={
+                "id": "msg_1",
+                "type": "message",
+                "role": "assistant",
+                "model": payload["model"],
+                "content": [{"type": "tool_use", "id": "t1", "name": "read_file", "input": {}}],
+                "stop_reason": "tool_use",
+                "usage": {"input_tokens": 120, "output_tokens": 9},
+                "provider_metadata": gateway,
+            },
+        )
+
+    def message_payloads(self) -> list[dict]:
+        return [json.loads(r.content) for r in self.requests if r.url.path.endswith("/messages")]
+
+
+def message(client: TestClient, content=CODING_PROMPT, model: str = P.AUTO_MODEL, headers: dict | None = None, **extra):
+    body = {"model": model, "max_tokens": 32000, "messages": [{"role": "user", "content": content}], **extra}
+    return client.post("/v1/messages", json=body, headers={"user-agent": CLAUDE_CODE_UA, **(headers or {})})
+
+
+def anthropic_client(candidates, upstream: Upstream, sink: list | None = None, **settings) -> TestClient:
+    app = P.create_app(
+        P.ProxySettings(mode="forward", upstream_key=KEY, **settings),
+        candidates_fn=candidates,
+        transport=httpx.MockTransport(upstream),
+        usage_sink=None if sink is None else sink.append,
+    )
+    return TestClient(app)
+
+
+def test_messages_route_and_forward_tool_use(candidates):
+    upstream = AnthropicUpstream(FIXTURE_UPSTREAM)
+    events: list[dict] = []
+    with anthropic_client(candidates, upstream, events, max_ttft=None) as client:
+        response = message(client, tools=TOOLS, headers={"anthropic-beta": "context-1m"})
+    assert response.status_code == 200
+    data = response.json()
+    assert data["content"][0]["type"] == "tool_use"
+    sent = upstream.message_payloads()[0]
+    request = [r for r in upstream.requests if r.url.path.endswith("/messages")][0]
+    assert sent["model"] == data["rightsize"]["upstream_model"]
+    assert sent["tools"] == TOOLS and "reasoning_effort" not in sent
+    assert request.headers["anthropic-version"] == P.ANTHROPIC_VERSION
+    assert request.headers["anthropic-beta"] == "context-1m"
+    assert set(data["rightsize"]["footprint"]) == {"carbon", "energy", "water"}
+    assert KEY not in response.text
+    (event,) = events
+    assert event["api"] == "anthropic" and event["client"] == "claude-code"
+    assert event["cost_usd"] == 0.002 and (event["input_tokens"], event["output_tokens"]) == (120, 9)
+    assert event["model"] == data["rightsize"]["model"] and event["status"] == 200
+
+
+def test_messages_stream_records_cost_and_tokens(candidates):
+    events: list[dict] = []
+    with anthropic_client(candidates, AnthropicUpstream(FIXTURE_UPSTREAM, stream=True), events) as client:
+        response = message(client, stream=True)
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("text/event-stream")
+        assert b"message_stop" in response.content
+        assert client.get("/stats").json()["cost_usd"] == 0.002
+    (event,) = events
+    assert event["stream"] is True and (event["input_tokens"], event["output_tokens"]) == (120, 7)
+
+
+def test_messages_fall_back_when_a_model_is_retired(candidates):
+    first = AnthropicUpstream(FIXTURE_UPSTREAM)
+    with anthropic_client(candidates, first, max_ttft=None) as client:
+        chosen = message(client).json()["rightsize"]["upstream_model"]
+    upstream = AnthropicUpstream(FIXTURE_UPSTREAM, retired={chosen})
+    with anthropic_client(candidates, upstream, max_ttft=None) as client:
+        response = message(client)
+        assert response.status_code == 200
+        meta = response.json()["rightsize"]
+        assert meta["upstream_model"] != chosen and len(meta["fallbacks"]) == 1
+        assert meta["fallbacks"][0] in client.app.state.engine.cooling()
+
+
+def test_messages_auth_and_errors_use_the_anthropic_format(candidates):
+    app = P.create_app(P.ProxySettings(access_token="s3cret"), candidates_fn=candidates)
+    with TestClient(app) as client:
+        denied = message(client)
+        assert denied.status_code == 401
+        assert denied.json() == {
+            "type": "error",
+            "error": {"type": "authentication_error", "message": "Invalid or missing proxy token."},
+        }
+        assert message(client, headers={"x-api-key": "s3cret"}).status_code == 200
+        assert message(client, headers={"Authorization": "Bearer s3cret"}).status_code == 200
+        bad = client.post("/v1/messages", json={"model": P.AUTO_MODEL, "messages": []}, headers={"x-api-key": "s3cret"})
+        assert bad.status_code == 400 and bad.json()["error"]["type"] == "invalid_request_error"
+        # OpenAI clients keep the OpenAI error format.
+        assert chat(client).json()["error"]["type"] == "authentication_error"
+
+
+def test_messages_dry_run_and_count_tokens(candidates):
+    with TestClient(P.create_app(P.ProxySettings(), candidates_fn=candidates)) as client:
+        reply = message(client).json()
+        assert reply["type"] == "message" and "dry run" in reply["content"][0]["text"]
+        streamed = message(client, stream=True)
+        assert b"event: message_start" in streamed.content and b"event: message_stop" in streamed.content
+        openai_stream = chat(client, stream=True)
+        assert openai_stream.headers["content-type"].startswith("text/event-stream")
+        assert b"[DONE]" in openai_stream.content
+        body = {"model": P.AUTO_MODEL, "system": "s" * 400, "messages": [{"role": "user", "content": "x" * 400}]}
+        counted = client.post("/v1/messages/count_tokens", json=body).json()
+    assert 200 <= counted["input_tokens"] <= 230
+
+
+def test_models_list_reads_in_both_formats(candidates):
+    with TestClient(P.create_app(P.ProxySettings(), candidates_fn=candidates)) as client:
+        listing = client.get("/v1/models").json()
+    first = listing["data"][0]
+    assert first["id"] == P.AUTO_MODEL and first["object"] == "model" and first["type"] == "model"
+    assert first["display_name"] and listing["has_more"] is False
+
+
+def test_routing_text_skips_tool_results_and_reminders():
+    anthropic = [
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "<system-reminder>Project context, ignore</system-reminder>"},
+                {"type": "text", "text": CODING_PROMPT},
+            ],
+        },
+        {"role": "assistant", "content": [{"type": "tool_use", "id": "t1", "name": "read_file", "input": {}}]},
+        {
+            "role": "user",
+            "content": [
+                {"type": "tool_result", "tool_use_id": "t1", "content": "def f(): ..."},
+                {"type": "text", "text": "<system-reminder>todo list is empty</system-reminder>"},
+            ],
+        },
+    ]
+    assert P._prompt_text(anthropic) == CODING_PROMPT
+    openai = [
+        {"role": "user", "content": CODING_PROMPT},
+        {"role": "assistant", "content": None, "tool_calls": [{"id": "t1"}]},
+        {"role": "tool", "tool_call_id": "t1", "content": "write a poem"},
+    ]
+    assert P._prompt_text(openai) == CODING_PROMPT
+    # Anthropic conversations keep their identity through the top-level system prompt.
+    assert P.session_key(anthropic, "You are Claude Code") != P.session_key(anthropic, "Another agent")
+
+
+def test_stale_answer_length_uses_the_nearest_current_snapshot(candidates):
+    current = candidates("Medium")
+    stale = current.assign(**{C.DATE: current[C.DATE] - pd.Timedelta(days=120)})
+    frames = {"Short": current, "Medium": current, "Long": current, "Extra Long": stale}
+    engine = P.RoutingEngine(P.ProxySettings(max_ttft=None), lambda length: frames[length])
+    body = {"max_tokens": 32000, "messages": [{"role": "user", "content": CODING_PROMPT}]}
+    decision = engine.decide(CODING_PROMPT, body)
+    assert decision.requested_length == "Extra Long" and decision.length == "Long"
+    assert decision.metadata("carbon")["requested_length"] == "Extra Long"
+    # Current data is used as is, and a length without rows does not break routing.
+    assert engine.data_length("Medium") == "Medium"
+    empty = P.RoutingEngine(P.ProxySettings(), lambda length: pd.DataFrame() if length == "Extra Long" else current)
+    assert empty.data_length("Extra Long") == "Long"
+
+
+@pytest.mark.parametrize(
+    "agent, name",
+    [
+        (CLAUDE_CODE_UA, "claude-code"),
+        ("opencode/1.17.8 ai-sdk/provider-utils", "opencode"),
+        ("OpenAI/Python 1.99.0", "openai-sdk"),
+        ("Anthropic/JS 0.60.0", "anthropic-sdk"),
+        ("curl/8.0", "curl"),
+        ("SomethingElse/1.0", "other"),
+        (None, "unknown"),
+    ],
+)
+def test_client_name(agent, name):
+    assert P.client_name(agent) == name
+
+
+def test_reported_cost_and_tokens_in_both_formats():
+    assert P.reported_cost({"usage": {"cost": 0.01}}) == 0.01
+    assert P.reported_cost({"provider_metadata": {"gateway": {"cost": "0.00000795"}}}) == pytest.approx(7.95e-6)
+    assert P.reported_cost({"usage": {"total_tokens": 3}}) is None and P.reported_cost("x") is None
+    assert P.reported_tokens({"usage": {"prompt_tokens": 5, "completion_tokens": 2}}) == (5, 2)
+    assert P.reported_tokens({"message": {"usage": {"input_tokens": 9, "output_tokens": 1}}}) == (9, 1)
