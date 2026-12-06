@@ -1,5 +1,6 @@
 // OpenCode configuration that sends every request through the RightSize routing proxy.
-// Copy this file to opencode.jsonc in your project, start the proxy with `python -m rightsize serve`,
+// Copy this file to opencode.jsonc in your project, start the proxy with
+// `python -m rightsize serve --floor 0.8 --budget 2` (agent quality floor 80%, stop after $2),
 // then run `opencode` and pick a RightSize model with /models (or use `opencode run -m rightsize/agentic "..."`).
 {
   "$schema": "https://opencode.ai/config.json",

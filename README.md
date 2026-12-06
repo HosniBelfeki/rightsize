@@ -158,6 +158,8 @@ Built for real traffic:
 
 - **Fallback.** If the upstream refuses the chosen model (blocked in your region, missing, rate-limited or down), the proxy retries with the next-greenest model that meets the floor, up to two fallbacks, and lists them in `rightsize.fallbacks`. A model refused for access reasons is skipped for an hour, but only after another model has succeeded, so a malformed request never blacklists models.
 - **Small token limits.** When a client sets `max_tokens` below 1,024, models that think before answering are skipped: they can spend the whole budget on hidden reasoning and return an empty reply. A model counts as thinking when it is a reasoning variant or the dataset's time to first answer token is 5 seconds or more.
+- **Dollar cost.** The dataset has no prices, so the cheapest-carbon model can be an expensive one. In forward mode the proxy reads each model's token prices from the gateway and estimates the cost of every request from its size. The default objective, `balanced`, weighs carbon and dollars (each relative to the best usable model); `carbon` and `cost` are also available. Quality and latency limits always come first. `/stats` shows the cost the gateway actually reports, and `RIGHTSIZE_BUDGET_USD` stops forwarding (HTTP 402) once it is reached.
+- **Session affinity.** A conversation keeps its model while that model still qualifies, so coding agents keep the provider's prompt cache instead of paying full price for their context on every step.
 - **`.env` support.** `serve` reads `AI_GATEWAY_API_KEY` and the variables below from a `.env` file in the working directory (git-ignored), without overriding variables already set.
 
 ### Use it with a coding agent (OpenCode)
@@ -165,11 +167,11 @@ Built for real traffic:
 Coding agents can run through the proxy too. Copy [`docs/opencode.example.jsonc`](docs/opencode.example.jsonc) to `opencode.jsonc` in your project, start the proxy, then pick a RightSize model:
 
 ```bash
-python -m rightsize serve                                   # terminal 1
+python -m rightsize serve --floor 0.8 --budget 2            # terminal 1
 opencode run -m rightsize/agentic "Add a unit test for utils.py"   # terminal 2, or `opencode` then /models
 ```
 
-`rightsize/agentic` scores quality on agentic benchmarks (Terminal-Bench Hard, tau2-Bench), `rightsize/coding` on coding benchmarks, and `rightsize/auto` lets the router decide. Agent steps are usually rated medium or hard, so the proxy keeps strong models for them and saves most on simple requests. Agents resend the whole conversation on every step; the request limit is 8 MB by default (`RIGHTSIZE_MAX_BODY_MB`).
+`rightsize/agentic` scores quality on agentic benchmarks (Terminal-Bench Hard, tau2-Bench), `rightsize/coding` on coding benchmarks, and `rightsize/auto` lets the router decide. Agent steps are usually rated medium or hard, so with the default floors only frontier models qualify and the bill stays close to using the best model. Agents resend a long context on every step, which makes the floor the main cost lever: with prices from the gateway, an agent step on GPT-5 mini (floor 80%) costs about $0.008 against $0.046 on o3 (default floor), and emits less carbon. Set a budget while you experiment. Agents resend the whole conversation on every step; the request limit is 8 MB by default (`RIGHTSIZE_MAX_BODY_MB`).
 
 Tested live through Vercel AI Gateway: the gateway served 32 of the 55 models in the latest snapshot; an easy factual question went to GPT-4o (about 82% less carbon than the best usable model), a coding request to GPT-4.1 mini (59% less), and when Llama 4 Maverick was blocked in the caller's region the proxy fell back to Llama 4 Scout (76% less). With OpenCode 2.4.2, an agent task (create and check a small Python file) completed through the proxy, routed to o3 and GPT-5 (medium).
 
@@ -182,6 +184,9 @@ Tested live through Vercel AI Gateway: the gateway served 32 of the 55 models in
 | `RIGHTSIZE_METRIC` / `RIGHTSIZE_PLANNING_MODE` | `carbon` / `robust` | Footprint to minimise and planning mode |
 | `RIGHTSIZE_MAX_TTFT` | `30` | Maximum seconds to first token (0 = no cap) |
 | `RIGHTSIZE_MAX_BODY_MB` | `8` | Largest accepted request body |
+| `RIGHTSIZE_OBJECTIVE` | `balanced` | `balanced`, `carbon` or `cost` among qualifying models |
+| `RIGHTSIZE_BUDGET_USD` | not set | Spending cap; forwarding stops once the reported cost reaches it |
+| `RIGHTSIZE_QUALITY_FLOOR` | by difficulty | Quality floor for every request (0 to 1), replacing 80% / 90% / 95% |
 
 Security and privacy: the upstream key is read from the environment and never logged or returned; the proxy listens on this computer only and refuses other interfaces unless `RIGHTSIZE_PROXY_TOKEN` is set; prompts are never logged or stored; request bodies are capped (8 MB by default) and upstream calls time out. Note that the dataset estimates each model's footprint on a specific host; a gateway may serve the same model from another provider, so real footprints can differ.
 
