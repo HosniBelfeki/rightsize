@@ -1,9 +1,9 @@
 /* RightSize site: shared styles for the landing page and the self-hosting guide. */
 
 :root {
-  --bg: #f5f7f3;
+  --bg: #ffffff;
   --surface: #ffffff;
-  --surface-2: #eef2ec;
+  --surface-2: #f4f7f5;
   --ink: #0d1a14;
   --ink-2: #3c4b44;
   --muted: #6b7a72;
@@ -18,12 +18,12 @@
   --shadow: 0 1px 2px rgba(13, 26, 20, 0.06), 0 8px 24px rgba(13, 26, 20, 0.06);
 
   /* Always-dark surfaces (hero, footer, code) */
-  --night: #06140f;
-  --night-2: #0b2119;
-  --night-line: rgba(160, 230, 196, 0.14);
-  --night-ink: #e8f5ee;
-  --night-muted: #9db8aa;
-  --mint: #45e3a1;
+  --night: #ffffff;
+  --night-2: #f4f7f5;
+  --night-line: rgba(13, 26, 20, 0.1);
+  --night-ink: #0d1a14;
+  --night-muted: #4b5a52;
+  --mint: #0f9d63;
   --amber: #f5b14c;
 
   --radius: 14px;
@@ -31,42 +31,6 @@
   --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color-scheme: light;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #08110d;
-    --surface: #0f1d17;
-    --surface-2: #13251d;
-    --ink: #e8f2ec;
-    --ink-2: #b7c9bf;
-    --muted: #84988d;
-    --line: #213a2f;
-    --accent: #3ddc97;
-    --accent-ink: #04140d;
-    --accent-soft: #123526;
-    --warn: #f5b14c;
-    --warn-soft: #2b2113;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.25);
-    color-scheme: dark;
-  }
-}
-
-:root[data-theme="dark"] {
-  --bg: #08110d;
-  --surface: #0f1d17;
-  --surface-2: #13251d;
-  --ink: #e8f2ec;
-  --ink-2: #b7c9bf;
-  --muted: #84988d;
-  --line: #213a2f;
-  --accent: #3ddc97;
-  --accent-ink: #04140d;
-  --accent-soft: #123526;
-  --warn: #f5b14c;
-  --warn-soft: #2b2113;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.25);
-  color-scheme: dark;
 }
 
 *,
@@ -201,7 +165,7 @@ kbd {
 
 .nav-links a:hover {
   color: var(--night-ink);
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(13, 26, 20, 0.035);
 }
 
 .nav-links .hide-sm {
@@ -238,20 +202,20 @@ kbd {
 
 .btn-primary {
   background: var(--mint);
-  color: #03130c;
+  color: #ffffff;
 }
 
 .btn-primary:hover {
-  background: #6bf0b8;
+  background: #0b8453;
 }
 
 .btn-ghost {
   color: var(--night-ink);
-  border-color: rgba(232, 245, 238, 0.25);
+  border-color: rgba(13, 26, 20, 0.2);
 }
 
 .btn-ghost:hover {
-  border-color: rgba(232, 245, 238, 0.55);
+  border-color: rgba(13, 26, 20, 0.45);
 }
 
 .btn-sm {
@@ -277,7 +241,7 @@ kbd {
   inset: -40% -20% auto auto;
   width: 900px;
   height: 900px;
-  background: radial-gradient(closest-side, rgba(69, 227, 161, 0.22), rgba(69, 227, 161, 0) 70%);
+  background: radial-gradient(closest-side, rgba(15, 157, 99, 0.22), rgba(15, 157, 99, 0) 70%);
   z-index: -1;
   pointer-events: none;
 }
@@ -329,7 +293,7 @@ kbd {
   height: 8px;
   border-radius: 50%;
   background: var(--mint);
-  box-shadow: 0 0 0 4px rgba(69, 227, 161, 0.18);
+  box-shadow: 0 0 0 4px rgba(15, 157, 99, 0.18);
 }
 
 .hero h1 {
@@ -383,11 +347,11 @@ kbd {
 
 .demo {
   position: relative;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02));
+  background: linear-gradient(180deg, rgba(13, 26, 20, 0.035), rgba(13, 26, 20, 0.035));
   border: 1px solid var(--night-line);
   border-radius: 20px;
   padding: 18px;
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  box-shadow: 0 24px 60px rgba(13, 26, 20, 0.12), inset 0 1px 0 rgba(13, 26, 20, 0.035);
   min-width: 0;
 }
 
@@ -412,7 +376,7 @@ kbd {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(13, 26, 20, 0.08);
 }
 
 .demo-bar .endpoint {
@@ -440,7 +404,7 @@ kbd {
   font-size: 14px;
   line-height: 1.5;
   color: var(--night-ink);
-  background: rgba(0, 0, 0, 0.25);
+  background: #f4f7f5;
   border: 1px solid var(--night-line);
   border-radius: 10px;
   padding: 12px 14px;
@@ -477,16 +441,16 @@ kbd {
   font-weight: 600;
   padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(69, 227, 161, 0.12);
+  background: rgba(15, 157, 99, 0.12);
   color: var(--mint);
-  border: 1px solid rgba(69, 227, 161, 0.25);
+  border: 1px solid rgba(15, 157, 99, 0.25);
   opacity: 0;
   transform: translateY(4px);
   transition: opacity 0.35s ease, transform 0.35s ease;
 }
 
 .chip.muted {
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(13, 26, 20, 0.035);
   color: var(--night-muted);
   border-color: var(--night-line);
 }
@@ -534,7 +498,7 @@ kbd {
 .track {
   height: 10px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(13, 26, 20, 0.035);
   overflow: hidden;
 }
 
@@ -597,7 +561,7 @@ kbd {
   border-radius: 999px;
   border: 0;
   padding: 0;
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(13, 26, 20, 0.08);
   cursor: pointer;
 }
 
@@ -1101,7 +1065,7 @@ h3 {
   font-size: 12px;
   font-weight: 600;
   color: var(--night-ink);
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(13, 26, 20, 0.035);
   border: 1px solid var(--night-line);
   border-radius: 8px;
   padding: 5px 10px;
@@ -1110,7 +1074,7 @@ h3 {
 }
 
 .copy:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(13, 26, 20, 0.08);
 }
 
 .code pre {
@@ -1135,7 +1099,7 @@ h3 {
 }
 
 .code .hl {
-  background: rgba(69, 227, 161, 0.14);
+  background: rgba(15, 157, 99, 0.14);
   border-radius: 4px;
   padding: 1px 3px;
   color: #ffffff;
@@ -1167,7 +1131,7 @@ h3 {
   border-radius: 10px;
   display: grid;
   place-items: center;
-  background: rgba(69, 227, 161, 0.1);
+  background: rgba(15, 157, 99, 0.1);
   color: var(--mint);
 }
 
@@ -1203,7 +1167,7 @@ h3 {
   border: 1px solid var(--night-line);
   border-radius: 12px;
   padding: 14px 16px;
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(13, 26, 20, 0.035);
 }
 
 .mode b {
@@ -1238,7 +1202,7 @@ h3 {
   position: absolute;
   inset: auto -10% -60% -10%;
   height: 120%;
-  background: radial-gradient(closest-side, rgba(69, 227, 161, 0.25), transparent 70%);
+  background: radial-gradient(closest-side, rgba(15, 157, 99, 0.25), transparent 70%);
   z-index: -1;
 }
 
@@ -1329,7 +1293,7 @@ h3 {
   inset: -60% -10% auto auto;
   width: 700px;
   height: 700px;
-  background: radial-gradient(closest-side, rgba(69, 227, 161, 0.18), transparent 70%);
+  background: radial-gradient(closest-side, rgba(15, 157, 99, 0.18), transparent 70%);
   z-index: -1;
 }
 
@@ -1361,7 +1325,7 @@ h3 {
   padding: 6px 12px;
   border-radius: 999px;
   border: 1px solid var(--night-line);
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(13, 26, 20, 0.035);
   color: var(--night-ink);
 }
 
