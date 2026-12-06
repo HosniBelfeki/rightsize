@@ -105,7 +105,13 @@ A team plan is exported as a PDF (settings, plan vs baseline per month and per y
 
 `python -m rightsize` exposes the decisions to developers and scripts: `tasks`, `recommend`, `route` and `plan`, each with a `--json` option. It uses the same code path as the app (`rightsize/service.py`).
 
-## 12. Limitations
+## 12. Routing proxy (`rightsize/proxy.py`)
+
+`python -m rightsize serve` starts an OpenAI-compatible server (FastAPI). A request for `rightsize/auto` goes through the router (task, difficulty, answer length; the length comes from `max_tokens` when the client sets it), then through the per-task recommendation with the difficulty's quality floor and the configured planning mode. In dry-run mode the reply describes the decision; in forward mode the request is sent to an OpenAI-compatible upstream, by default Vercel AI Gateway, with the model replaced by the chosen one and, for effort variants, the matching `reasoning_effort`.
+
+Dataset models are matched to the upstream catalogue (`GET /v1/models`, refreshed hourly) by API ID without its date suffix, then by base model name; only matched models are eligible. The proxy keeps running totals of routed requests and footprint avoided, computed with the dataset's per-query estimates; prompts are not stored. Tests run against a mocked upstream, so no paid API is called in CI.
+
+## 13. Limitations
 
 - Footprints are modelled estimates from the dataset, not meter readings.
 - Benchmarks approximate real task quality; users can raise the quality floor.
@@ -113,7 +119,8 @@ A team plan is exported as a PDF (settings, plan vs baseline per month and per y
 - The backtest covers about seven months of fresh data and 8 tasks with equal weights.
 - The router and its difficulty estimate are keyword heuristics evaluated on prompts written by their authors; users can correct both.
 - The eco-label ranks models against each other, not against an absolute standard.
+- Through a gateway, a model may be served by another provider than the host the dataset measured, so real footprints can differ from the estimates.
 
-## 13. Human review
+## 14. Human review
 
 RightSize recommends; people decide. In a team deployment, an administrator approves each weekly policy change, and users can override any routing decision. Recommendations based on imputed quality scores are flagged.

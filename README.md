@@ -129,6 +129,42 @@ Kimi K2 Thinking            Moonshot  95.5%    1.549        ±40%         15.9
 
 Exit codes: 0 success, 1 no model meets the limits, 2 invalid arguments, 3 dataset missing.
 
+## Routing proxy (OpenAI-compatible)
+
+RightSize can also route live requests. Point any OpenAI client at the proxy and ask for the model `rightsize/auto`: for each request it detects the task, difficulty and answer length, picks the lowest-footprint model that meets the quality floor for that difficulty, and returns the decision or the model's answer.
+
+```bash
+python -m rightsize serve            # http://127.0.0.1:8787/v1
+```
+
+```python
+from openai import OpenAI
+
+client = OpenAI(base_url="http://127.0.0.1:8787/v1", api_key="local")   # the only change in your code
+reply = client.chat.completions.create(
+    model="rightsize/auto",                        # or rightsize/coding, rightsize/writing, ...
+    messages=[{"role": "user", "content": "Debug this Python function, it raises a KeyError"}],
+)
+```
+
+| Mode | When | What happens |
+|---|---|---|
+| **Dry run** | default, no key needed | No model is called. The reply explains the routing decision and the estimated saving. |
+| **Forward** | `AI_GATEWAY_API_KEY` is set | The request is sent to the chosen model through [Vercel AI Gateway](https://vercel.com/docs/ai-gateway), which serves many providers behind one OpenAI-compatible endpoint. Only models the gateway lists in `GET /v1/models` are considered. Streaming is supported. |
+
+Every routed reply carries the decision in a `rightsize` field and in `X-RightSize-*` headers (task, difficulty, model, saving). `GET /stats` returns the running totals: requests routed and footprint avoided since start. Other model names are passed through unchanged in forward mode.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `AI_GATEWAY_API_KEY` | not set | Upstream key; enables forward mode |
+| `RIGHTSIZE_PROXY_MODE` | `forward` if a key is set, else `dry-run` | Force a mode |
+| `RIGHTSIZE_UPSTREAM_URL` | `https://ai-gateway.vercel.sh/v1` | Any OpenAI-compatible upstream |
+| `RIGHTSIZE_PROXY_TOKEN` | not set | Access token clients must send as their API key |
+| `RIGHTSIZE_METRIC` / `RIGHTSIZE_PLANNING_MODE` | `carbon` / `robust` | Footprint to minimise and planning mode |
+| `RIGHTSIZE_MAX_TTFT` | `30` | Maximum seconds to first token (0 = no cap) |
+
+Security and privacy: the upstream key is read from the environment and never logged or returned; the proxy listens on this computer only and refuses other interfaces unless `RIGHTSIZE_PROXY_TOKEN` is set; prompts are never logged or stored; request bodies are capped at 1 MB and upstream calls time out. Note that the dataset estimates each model's footprint on a specific host; a gateway may serve the same model from another provider, so real footprints can differ.
+
 ## Run it
 
 Requirements: Python 3.11 or later (tested on 3.12). No GPU, no API key.
@@ -179,6 +215,7 @@ rightsize/            Python package
   router.py           prompt task, length and difficulty detection, and its evaluation
   service.py          shared entry points for the app and the CLI
   cli.py              command-line interface (python -m rightsize)
+  proxy.py            OpenAI-compatible routing proxy (python -m rightsize serve)
   ecolabel.py         A-to-E eco-label (cross-efficiency DEA)
   report.py           PDF and CSV footprint report for a team plan
   pipeline.py         end-to-end run that writes results/
@@ -207,7 +244,6 @@ docs/                 methodology and screenshots
 
 ## Roadmap
 
-- An OpenAI-compatible proxy that applies the weekly policy to live traffic.
 - Budget alerts on top of the footprint report.
 - Learning task quality from user feedback on top of benchmark scores.
 
