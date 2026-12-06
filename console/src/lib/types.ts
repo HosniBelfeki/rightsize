@@ -122,3 +122,66 @@ export interface UpstreamTest {
   models_served: number;
   message: string;
 }
+
+export type PlanningMode = "expected" | "robust" | "cautious";
+export type AnswerLength = "Short" | "Medium" | "Long";
+export type PointStatus = "recommended" | "baseline" | "feasible" | "below";
+
+export interface ModelPoint {
+  model: string;
+  company: string;
+  ttft_s: number;
+  quality: number;
+  impact: number;
+  grade: Grade | null;
+}
+
+export interface ModelOption extends ModelPoint {
+  quality_vs_best_pct: number;
+  impact_p50: number;
+  impact_p90: number;
+  uncertainty_pct: number;
+  savings_pct: number;
+  estimated: boolean;
+}
+
+export interface EcoLabelRow {
+  model: string;
+  grade: Grade;
+  eco_score: number;
+  quality_vs_best_pct: number;
+  energy_wh: number;
+}
+
+export interface Recommendation {
+  task: string;
+  task_label: string;
+  task_description: string;
+  benchmarks: string[];
+  metric: Metric;
+  unit: Unit;
+  mode: PlanningMode;
+  floor: number;
+  max_ttft: number | null;
+  length: AnswerLength;
+  choice: ModelPoint;
+  baseline: ModelPoint;
+  savings_pct: number;
+  quality_kept_pct: number;
+  floor_quality: number;
+  points: (ModelPoint & { status: PointStatus })[];
+  front: { impact: number; quality: number }[];
+  options: ModelOption[];
+  labels: EcoLabelRow[];
+  below_floor: number;
+  notes: string[];
+}
+
+export interface RecommendQuery {
+  task: string;
+  floor: number;
+  metric: Metric;
+  mode: PlanningMode;
+  max_ttft: number;
+  length: AnswerLength;
+}

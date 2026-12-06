@@ -447,3 +447,19 @@ def test_demo_ticker_runs_in_the_lifespan_and_stops(make_app, tmp_path, candidat
     assert db.one("SELECT MAX(id) AS id FROM decisions")["id"] == stopped  # cancelled on shutdown
     assert CloudConfig.from_env({"RIGHTSIZE_DATABASE": "x", "RIGHTSIZE_DEMO_TICKER": "0"}).demo_ticker is False
     assert CloudConfig.from_env({"RIGHTSIZE_DATABASE": "x"}).demo_ticker is True
+
+
+# ------------------------------------------------------------------------------------------------------ recommend
+def test_recommend_explorer(make_app):
+    with TestClient(make_app()) as client:
+        assert client.get("/api/recommend").status_code == 401
+        signup(client, "explorer@example.com")
+        data = client.get("/api/recommend", params={"task": "coding", "floor": 0.9}).json()
+        assert data["choice"]["model"] and data["baseline"]["model"]
+        assert data["choice"]["grade"] in {"A", "B", "C", "D", "E"}
+        statuses = {p["status"] for p in data["points"]}
+        assert {"recommended", "baseline"} <= statuses or data["choice"]["model"] == data["baseline"]["model"]
+        assert all(o["quality_vs_best_pct"] >= 90 - 1e-6 for o in data["options"])
+        assert data["front"] and data["labels"]
+        assert client.get("/api/recommend", params={"task": "nope"}).status_code == 400
+        assert client.get("/api/recommend", params={"floor": 2}).status_code == 400

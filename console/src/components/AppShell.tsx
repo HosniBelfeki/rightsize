@@ -39,6 +39,7 @@ export function AppShell() {
 
 const NAV = [
   { to: "/", label: "Overview", end: true },
+  { to: "/models", label: "Models" },
   { to: "/live", label: "Live" },
   { to: "/playground", label: "Playground" },
   { to: "/tokens", label: "Access tokens" },

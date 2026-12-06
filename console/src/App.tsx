@@ -4,6 +4,7 @@ import { AppShell } from "./components/AppShell";
 import { AuthPage } from "./pages/AuthPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { LivePage } from "./pages/LivePage";
+import { ModelsPage } from "./pages/ModelsPage";
 import { PlaygroundPage } from "./pages/PlaygroundPage";
 import { TokensPage } from "./pages/TokensPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -21,6 +22,7 @@ export function App() {
           <Route path="/signup" element={<AuthPage mode="signup" />} />
           <Route element={<AppShell />}>
             <Route index element={<OverviewPage />} />
+            <Route path="models" element={<ModelsPage />} />
             <Route path="live" element={<LivePage />} />
             <Route path="playground" element={<PlaygroundPage />} />
             <Route path="tokens" element={<TokensPage />} />

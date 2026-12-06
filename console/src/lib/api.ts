@@ -7,6 +7,8 @@ import type {
   PlaygroundResult,
   Project,
   ProjectPatch,
+  Recommendation,
+  RecommendQuery,
   Upstream,
   UpstreamTest,
 } from "./types";
@@ -94,6 +96,19 @@ export const api = {
 
   playground: (projectId: number, prompt: string) =>
     call<PlaygroundResult>("POST", `/api/projects/${projectId}/playground`, { prompt }),
+
+  recommend: (q: RecommendQuery) =>
+    call<Recommendation>(
+      "GET",
+      `/api/recommend?${new URLSearchParams({
+        task: q.task,
+        floor: String(q.floor),
+        metric: q.metric,
+        mode: q.mode,
+        max_ttft: String(q.max_ttft),
+        length: q.length,
+      })}`,
+    ),
 };
 
 export function errorMessage(err: unknown): string {
