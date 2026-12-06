@@ -154,6 +154,35 @@ def recommend(
     return Recommendation(task, choice, baseline, ranked, metric, mode, notes)
 
 
+def length_profile(
+    df: pd.DataFrame, model: str, date: pd.Timestamp, metric: str = "carbon", lookback_days: int = 7
+) -> pd.DataFrame:
+    """Per-query impact of one model at every answer length, from its latest snapshot on or before ``date``.
+
+    Answer length is a second lever on top of the model choice: the same model emits less when asked for a shorter
+    answer. Returns one row per available length, shortest first, with the output tokens and the impact.
+    """
+    rows = df[
+        (df[C.MODEL] == model) & (df[C.DATE] <= date) & (df[C.DATE] > date - pd.Timedelta(days=lookback_days))
+    ]
+    if rows.empty:
+        return pd.DataFrame(columns=[C.LENGTH, "tokens", "impact"])
+    latest = rows.sort_values(C.DATE).groupby(C.LENGTH, as_index=False).tail(1).copy()
+    latest["energy_p50"] = latest[C.ENERGY]
+    latest["impact"] = impact(latest, metric, "expected")
+    latest["tokens"] = latest[C.TOKENS].astype(float)
+    latest["order"] = latest[C.LENGTH].map({k: i for i, k in enumerate(C.LENGTH_ORDER)})
+    return latest.sort_values("order")[[C.LENGTH, "tokens", "impact"]].reset_index(drop=True)
+
+
+def shorter_answer_saving(profile: pd.DataFrame, current: str, target: str = "Short") -> float | None:
+    """Share of the per-query impact avoided by asking for ``target`` length instead of ``current``; None if unknown."""
+    by_length = profile.set_index(C.LENGTH)["impact"]
+    if current not in by_length or target not in by_length or by_length[current] <= 0:
+        return None
+    return float(1 - by_length[target] / by_length[current])
+
+
 def pareto_front(points: pd.DataFrame, x: str = "impact", y: str = "quality") -> pd.DataFrame:
     """Rows not dominated by another row (lower or equal impact and higher or equal quality)."""
     ordered = points.sort_values([x, y], ascending=[True, False])
