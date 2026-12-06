@@ -8,3 +8,6 @@ streamlit==1.68.0
 plotly==7.2.0
 joblib>=1.4
 fpdf2==2.9.0
+fastapi==0.165.2
+uvicorn==0.55.0
+httpx==0.29.0
