@@ -19,8 +19,11 @@ from rightsize import config as C
 from rightsize import optimizer as O
 
 # Display units for monthly and yearly totals (per-query values stay in g, Wh and mL).
-TOTAL_UNITS = {"carbon": (1e-3, "kg CO2e", 1e-6, "t CO2e"), "energy": (1e-3, "kWh", 1e-6, "MWh"),
-               "water": (1e-3, "L", 1e-6, "m3")}
+TOTAL_UNITS = {
+    "carbon": (1e-3, "kg CO2e", 1e-6, "t CO2e"),
+    "energy": (1e-3, "kWh", 1e-6, "MWh"),
+    "water": (1e-3, "L", 1e-6, "m3"),
+}
 
 
 @dataclass
@@ -71,8 +74,9 @@ def build_team_report(
         rec = O.recommend(
             cand,
             task,
-            O.Constraints(0.0, constraints.max_ttft, constraints.companies, constraints.min_context_k,
-                          constraints.exclude_imputed),
+            O.Constraints(
+                0.0, constraints.max_ttft, constraints.companies, constraints.min_context_k, constraints.exclude_imputed
+            ),
             metric,
             mode,
         )
@@ -99,18 +103,23 @@ def build_team_report(
 
     notes = [
         f"Average quality kept: {plan.quality * 100:.1f}% of the best usable model for each task.",
-        "Baseline: the best usable model for every task (" +
-        ", ".join(f"{C.TASKS[t].label}: {m}" for t, m in baseline_models.items()) + ").",
+        "Baseline: the best usable model for every task ("
+        + ", ".join(f"{C.TASKS[t].label}: {m}" for t, m in baseline_models.items())
+        + ").",
     ]
     if equivalences:
         carbon = summary.set_index("metric").loc["carbon", "saved_per_year"] / 1e6
         water = summary.set_index("metric").loc["water", "saved_per_year"] / 1e6
         if equivalences.get("car_t_per_year"):
-            notes.append(f"Carbon saved per year: about {carbon / equivalences['car_t_per_year']:,.1f} petrol cars "
-                         "driven for a year (factor from the dataset's equivalence columns).")
+            notes.append(
+                f"Carbon saved per year: about {carbon / equivalences['car_t_per_year']:,.1f} petrol cars "
+                "driven for a year (factor from the dataset's equivalence columns)."
+            )
         if equivalences.get("person_water_kl"):
-            notes.append(f"Water saved per year: the annual drinking water of about "
-                         f"{water / equivalences['person_water_kl']:,.0f} people (factor from the dataset).")
+            notes.append(
+                f"Water saved per year: the annual drinking water of about "
+                f"{water / equivalences['person_water_kl']:,.0f} people (factor from the dataset)."
+            )
     notes.append("Footprints are modelled estimates from master_environmental_dataset.csv, not meter readings.")
     return TeamReport(settings or {}, summary, allocation, notes)
 
@@ -125,8 +134,10 @@ def to_csv(report: TeamReport) -> bytes:
     """Allocation table followed by a plan total and a baseline total, ready for a spreadsheet."""
     frame = report.allocation.copy()
     totals = []
-    for label, column in (("TOTAL (plan)", "plan_per_month"), ("TOTAL (baseline: best model per task)",
-                                                               "baseline_per_month")):
+    for label, column in (
+        ("TOTAL (plan)", "plan_per_month"),
+        ("TOTAL (baseline: best model per task)", "baseline_per_month"),
+    ):
         row = {"task": label, "requests_per_month": round(report.allocation["requests_per_month"].sum())}
         for _, s in report.summary.iterrows():
             row[f"{s['metric']}_per_month_{s['unit_per_query']}"] = s[column]
@@ -140,8 +151,23 @@ def to_csv(report: TeamReport) -> bytes:
     return buffer.getvalue().encode("utf-8-sig")
 
 
-_ASCII = str.maketrans({"₂": "2", "³": "3", "–": "-", "—": "-", "’": "'", "×": "x", "≥": ">=", "≤": "<=",
-                        "→": "->", "·": "-", "…": "...", "τ": "tau", "𝜏": "tau"})
+_ASCII = str.maketrans(
+    {
+        "₂": "2",
+        "³": "3",
+        "–": "-",
+        "—": "-",
+        "’": "'",
+        "×": "x",
+        "≥": ">=",
+        "≤": "<=",
+        "→": "->",
+        "·": "-",
+        "…": "...",
+        "τ": "tau",
+        "𝜏": "tau",
+    }
+)
 
 
 def _safe(text: object) -> str:
@@ -161,8 +187,14 @@ def to_pdf(report: TeamReport) -> bytes:
     pdf.cell(0, 10, "RightSize - AI footprint report", new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", "", 10)
     pdf.set_text_color(80, 90, 85)
-    pdf.multi_cell(0, 5, _safe("Team plan: the traffic split across models that keeps the most quality under the "
-                               "footprint budget, compared with using the best model for every task."))
+    pdf.multi_cell(
+        0,
+        5,
+        _safe(
+            "Team plan: the traffic split across models that keeps the most quality under the "
+            "footprint budget, compared with using the best model for every task."
+        ),
+    )
     pdf.ln(2)
 
     def heading(text: str) -> None:
@@ -176,41 +208,52 @@ def to_pdf(report: TeamReport) -> bytes:
     header_style = FontFace(emphasis="BOLD", color=(255, 255, 255), fill_color=green)
 
     heading("Settings")
-    with pdf.table(col_widths=(55, 125), text_align=("LEFT", "LEFT"), headings_style=header_style,
-                   line_height=5.5) as table:
+    with pdf.table(
+        col_widths=(55, 125), text_align=("LEFT", "LEFT"), headings_style=header_style, line_height=5.5
+    ) as table:
         table.row(["Setting", "Value"])
         for key, value in report.settings.items():
             table.row([_safe(key), _safe(value)])
 
     heading("Footprint: plan vs best model for every task")
-    with pdf.table(col_widths=(24, 34, 34, 34, 34, 20), text_align=("LEFT", "RIGHT", "RIGHT", "RIGHT", "RIGHT",
-                                                                       "RIGHT"),
-                   headings_style=header_style, line_height=5.5) as table:
+    with pdf.table(
+        col_widths=(24, 34, 34, 34, 34, 20),
+        text_align=("LEFT", "RIGHT", "RIGHT", "RIGHT", "RIGHT", "RIGHT"),
+        headings_style=header_style,
+        line_height=5.5,
+    ) as table:
         table.row(["Impact", "Plan / month", "Baseline / month", "Saved / year", "Per query (plan)", "Saving"])
         for _, s in report.summary.iterrows():
-            table.row([
-                C.IMPACTS[s["metric"]]["label"],
-                _fmt_total(s["plan_per_month"], s["metric"]),
-                _fmt_total(s["baseline_per_month"], s["metric"]),
-                _fmt_total(s["saved_per_year"], s["metric"], yearly=True),
-                _safe(f"{s['plan_per_query']:.4g} {s['unit_per_query']}"),
-                f"{s['saving_pct']:.0f}%",
-            ])
+            table.row(
+                [
+                    C.IMPACTS[s["metric"]]["label"],
+                    _fmt_total(s["plan_per_month"], s["metric"]),
+                    _fmt_total(s["baseline_per_month"], s["metric"]),
+                    _fmt_total(s["saved_per_year"], s["metric"], yearly=True),
+                    _safe(f"{s['plan_per_query']:.4g} {s['unit_per_query']}"),
+                    f"{s['saving_pct']:.0f}%",
+                ]
+            )
 
     heading("Traffic split")
-    with pdf.table(col_widths=(34, 56, 20, 26, 22, 22), text_align=("LEFT", "LEFT", "RIGHT", "RIGHT", "RIGHT",
-                                                                     "RIGHT"),
-                   headings_style=header_style, line_height=5.5) as table:
+    with pdf.table(
+        col_widths=(34, 56, 20, 26, 22, 22),
+        text_align=("LEFT", "LEFT", "RIGHT", "RIGHT", "RIGHT", "RIGHT"),
+        headings_style=header_style,
+        line_height=5.5,
+    ) as table:
         table.row(["Task", "Model", "Share", "Requests / month", "Quality", "gCO2e / query"])
         for _, r in report.allocation.iterrows():
-            table.row([
-                _safe(r["task"]),
-                _safe(r["model"]),
-                f"{r['share_of_task_traffic_pct']:.0f}%",
-                f"{r['requests_per_month']:,.0f}",
-                f"{r['quality_vs_best_pct']:.0f}%",
-                f"{r['carbon_per_query_gCO2e']:.3f}",
-            ])
+            table.row(
+                [
+                    _safe(r["task"]),
+                    _safe(r["model"]),
+                    f"{r['share_of_task_traffic_pct']:.0f}%",
+                    f"{r['requests_per_month']:,.0f}",
+                    f"{r['quality_vs_best_pct']:.0f}%",
+                    f"{r['carbon_per_query_gCO2e']:.3f}",
+                ]
+            )
 
     heading("Notes")
     for note in report.notes:
@@ -218,6 +261,12 @@ def to_pdf(report: TeamReport) -> bytes:
     pdf.ln(2)
     pdf.set_font("Helvetica", "I", 8)
     pdf.set_text_color(110, 120, 115)
-    pdf.multi_cell(0, 4, _safe("Generated by RightSize from master_environmental_dataset.csv (MindShift 3.0). "
-                               "Recommendations are decision support: people review and approve each policy change."))
+    pdf.multi_cell(
+        0,
+        4,
+        _safe(
+            "Generated by RightSize from master_environmental_dataset.csv (MindShift 3.0). "
+            "Recommendations are decision support: people review and approve each policy change."
+        ),
+    )
     return bytes(pdf.output())

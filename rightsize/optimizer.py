@@ -193,9 +193,7 @@ def length_profile(
     Answer length is a second lever on top of the model choice: the same model emits less when asked for a shorter
     answer. Returns one row per available length, shortest first, with the output tokens and the impact.
     """
-    rows = df[
-        (df[C.MODEL] == model) & (df[C.DATE] <= date) & (df[C.DATE] > date - pd.Timedelta(days=lookback_days))
-    ]
+    rows = df[(df[C.MODEL] == model) & (df[C.DATE] <= date) & (df[C.DATE] > date - pd.Timedelta(days=lookback_days))]
     if rows.empty:
         return pd.DataFrame(columns=[C.LENGTH, "tokens", "impact"])
     latest = rows.sort_values(C.DATE).groupby(C.LENGTH, as_index=False).tail(1).copy()
