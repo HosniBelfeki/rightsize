@@ -945,9 +945,18 @@ with tab_evidence:
                 }
             )
             st.dataframe(per_task, hide_index=True, **FULL_WIDTH)
+            diff = test.get("difficulty")
+            if diff:
+                st.write(
+                    f"**Difficulty** (sets the quality floor: easy 80%, medium 90%, hard 95%): "
+                    f"{diff['accuracy'] * 100:.1f}% exactly right and {diff['within_one_level'] * 100:.0f}% within one "
+                    f"level on the same held-out prompts; {diff['hard_rated_easy']} hard requests rated easy. "
+                    f"{diff['under_rated'] * 100:.0f}% are rated one level too easy (a slightly lower floor) and "
+                    f"{diff['over_rated'] * 100:.0f}% one level too hard (a missed saving only)."
+                )
             st.caption(
-                "The prompts were written by the RightSize authors, so accuracy on real user prompts may be lower. "
-                "Users can always override the detected task."
+                "The prompts and their labels were written by the RightSize authors, so accuracy on real user prompts "
+                "may be lower. Users can always override the detected task and difficulty."
             )
 
 # ----------------------------------------------------------------------------------------------------------------------
