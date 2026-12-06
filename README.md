@@ -209,6 +209,24 @@ Every routed reply also reports the footprint on all three metrics (`rightsize.f
 
 Security and privacy: the upstream key is read from the environment and never logged or returned; the proxy listens on this computer only and refuses other interfaces unless `RIGHTSIZE_PROXY_TOKEN` is set; prompts are never logged or stored; request bodies are capped (8 MB by default) and upstream calls time out. Note that the dataset estimates each model's footprint on a specific host; a gateway may serve the same model from another provider, so real footprints can differ.
 
+## RightSize Cloud (hosted proxy and Console)
+
+The same proxy can run for several teams. Set `RIGHTSIZE_DATABASE` and `python -m rightsize serve` starts RightSize Cloud: organizations, projects and access tokens, a per-project routing policy and monthly budget, a decision log that never stores prompts, and a web Console. Passwords are hashed with scrypt, stored upstream keys are encrypted, and client addresses are kept only as keyed hashes. It is a single-server demo deployment (`Dockerfile.cloud`, `deploy/`), not a production service yet.
+
+The Console's **Models** page is the model explorer from the dashboard: pick a task, a quality floor, a latency limit and an answer length, and see the recommended model, the model it replaces, the quality vs footprint chart, the options table and the A to E eco-labels. **Overview** shows the footprint avoided, requests, cost and budget of a project; **Live**, **Playground**, **Access tokens** and **Settings** cover the rest.
+
+![Console: Models page](docs/images/console-models.png)
+
+| Overview | Landing page |
+|---|---|
+| ![Console overview](docs/images/console-overview.png) | ![Landing page](docs/images/site-landing.png) |
+
+```bash
+cd console && pnpm install && pnpm build && cd ..        # build the Console once (needs Node.js and pnpm)
+RIGHTSIZE_DATABASE=cloud.db RIGHTSIZE_SECRET_KEY=<random> python -m rightsize serve
+# open http://127.0.0.1:8787 and press "Try the demo", or create an account
+```
+
 ## Run it
 
 A step-by-step self-hosting guide (install, web app, routing proxy, forward mode, network access, Docker, configuration and troubleshooting) is in [`site/self-hosting.html`](site/self-hosting.html), next to the project's landing page, [`site/index.html`](site/index.html). Both are static pages: open them in a browser, or serve the folder with `python -m http.server -d site 8000`.
