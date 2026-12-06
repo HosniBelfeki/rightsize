@@ -17,6 +17,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
 from rightsize import config as C
+from rightsize import ecolabel as E
+from rightsize import optimizer as O
 from rightsize import proxy as P
 from rightsize.cloud import auth
 from rightsize.cloud.db import Database, iso, now
@@ -587,3 +589,107 @@ async def playground(project_id: int, request: Request) -> dict:
         answer = ""
     dry_run = tenant.settings.mode == "dry-run"
     return {"decision": decision_json(row), "answer": answer, "dry_run": dry_run, "reason": tenant.note}
+
+
+# ---------------------------------------------------------------------------------------------------- recommend
+def _model_json(row, grades: dict) -> dict:
+    return {
+        "model": str(row[C.MODEL]),
+        "company": str(row[C.COMPANY]),
+        "ttft_s": round(float(row[C.TTFT]), 1),
+        "quality": round(float(row["quality"]), 1),
+        "impact": float(row["impact"]),
+        "grade": grades.get(str(row[C.MODEL])),
+    }
+
+
+@router.get("/recommend")
+async def recommend(
+    request: Request,
+    task: str = "coding",
+    floor: float = C.DEFAULT_QUALITY_FLOOR,
+    metric: str = "carbon",
+    mode: str = "robust",
+    max_ttft: float | None = C.DEFAULT_MAX_TTFT,
+    length: str = C.DEFAULT_LENGTH,
+) -> dict:
+    """The model explorer: the lowest-footprint model that meets the quality floor for one task, with every model
+    of the latest snapshot for the chart, the options table and the A to E eco-labels. Read-only."""
+    _current(request)
+    if task not in C.TASKS:
+        raise ApiError(400, f"Unknown task {task!r}.", "invalid_request")
+    if metric not in C.IMPACTS:
+        raise ApiError(400, f"Unknown metric {metric!r}.", "invalid_request")
+    if mode not in O.MODES:
+        raise ApiError(400, f"Unknown planning mode {mode!r}.", "invalid_request")
+    if length not in C.LENGTH_ORDER:
+        raise ApiError(400, f"Unknown answer length {length!r}.", "invalid_request")
+    if not 0.5 <= floor <= 1:
+        raise ApiError(400, "floor must be between 0.5 and 1.", "invalid_request")
+    if max_ttft is not None and max_ttft <= 0:
+        max_ttft = None
+    cand = _tenancy(request).candidates(length)
+    constraints = O.Constraints(quality_floor=floor, max_ttft=max_ttft)
+    rec = O.recommend(cand, task, constraints, metric, mode)
+    if rec.choice is None:
+        raise ApiError(422, rec.notes[0] if rec.notes else "No model meets these limits.", "no_model")
+    # Grade the same pool the recommendation used (latency limit applied), so the chosen model is never "below floor".
+    usable = cand[constraints.usable(cand, task)]
+    eco = E.eco_labels(usable, task, mode, floor)
+    grades = {str(m): (g if g in ("A", "B", "C", "D", "E") else None) for m, g in zip(eco[C.MODEL], eco["label"])}
+    pool = rec.ranked
+    choice, baseline = rec.choice, rec.baseline
+    front = O.pareto_front(pool)
+
+    def status(row) -> str:
+        if row[C.MODEL] == choice[C.MODEL]:
+            return "recommended"
+        if row[C.MODEL] == baseline[C.MODEL]:
+            return "baseline"
+        return "feasible" if row["feasible"] else "below"
+
+    options = pool[pool["feasible"]].head(10)
+    graded = eco[eco["label"].isin(["A", "B", "C", "D", "E"])]
+    return {
+        "task": task,
+        "task_label": C.TASKS[task].label,
+        "task_description": C.TASKS[task].description,
+        "benchmarks": list(C.TASKS[task].benchmarks),
+        "metric": metric,
+        "unit": C.IMPACTS[metric]["unit"],
+        "mode": mode,
+        "floor": floor,
+        "max_ttft": max_ttft,
+        "length": length,
+        "choice": _model_json(choice, grades),
+        "baseline": _model_json(baseline, grades),
+        "savings_pct": round(rec.savings * 100, 1),
+        "quality_kept_pct": round(float(choice["quality"] / baseline["quality"] * 100), 1),
+        "floor_quality": round(float(baseline["quality"] * floor), 2),
+        "points": [{**_model_json(r, grades), "status": status(r)} for _, r in pool.iterrows()],
+        "front": [{"impact": float(r["impact"]), "quality": float(r["quality"])} for _, r in front.iterrows()],
+        "options": [
+            {
+                **_model_json(r, grades),
+                "quality_vs_best_pct": round(float(r["quality_vs_best"] * 100), 1),
+                "impact_p50": float(r["impact_p50"]),
+                "impact_p90": float(r["impact_p90"]),
+                "uncertainty_pct": round(float(r["energy_cv"] * 100)),
+                "savings_pct": round(float(r["savings_vs_best"] * 100)),
+                "estimated": bool(r.get(f"imp_{task}", False)),
+            }
+            for _, r in options.iterrows()
+        ],
+        "labels": [
+            {
+                "model": str(r[C.MODEL]),
+                "grade": str(r["label"]),
+                "eco_score": round(float(r["eco_score"]), 1),
+                "quality_vs_best_pct": round(float(r["quality_vs_best"] * 100)),
+                "energy_wh": float(r["energy_wh"]),
+            }
+            for _, r in graded.iterrows()
+        ],
+        "below_floor": int((eco["label"] == E.BELOW_FLOOR).sum()),
+        "notes": rec.notes,
+    }
