@@ -29,7 +29,7 @@ import uuid
 from collections import Counter
 from collections.abc import Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import httpx
 import pandas as pd
@@ -48,6 +48,17 @@ MODEL_PREFIX = "rightsize/"
 DEFAULT_UPSTREAM = "https://ai-gateway.vercel.sh/v1"
 MAX_BODY_BYTES = 1_000_000
 MODEL_LIST_TTL_S = 3600
+# Below this output limit, a model that thinks before answering can spend the whole budget on hidden reasoning and
+# return an empty reply, so such models are skipped.
+THINKING_MIN_TOKENS = 1024
+# The dataset's time to first answer token includes the thinking phase: above this, a model is treated as thinking.
+THINKING_TTFT_S = 5.0
+# When the upstream refuses a model (blocked in the region, missing, rate-limited or down), try the next-greenest model
+# that meets the floor. Models refused for access reasons are skipped for a while, once another model has succeeded.
+MAX_FALLBACKS = 2
+FALLBACK_STATUS = {400, 403, 404, 429, 500, 502, 503}
+COOLDOWN_STATUS = {400, 403, 404}
+COOLDOWN_S = 3600
 # Dataset company -> model creator slug used by gateways ("creator/model").
 CREATORS = {
     "OpenAI": "openai",
@@ -167,6 +178,19 @@ def _length_from_request(body: dict, fallback: str) -> str:
     return C.LENGTH_ORDER[-1]
 
 
+def _token_limit(body: dict) -> int | None:
+    limit = body.get("max_completion_tokens") or body.get("max_tokens")
+    if isinstance(limit, int) and not isinstance(limit, bool) and limit > 0:
+        return limit
+    return None
+
+
+def thinking_models(cand: pd.DataFrame) -> pd.Series:
+    """Models that think before answering: flagged as reasoning models, or slow to their first answer token."""
+    flagged = cand["is_reasoning"].astype(bool) if "is_reasoning" in cand else False
+    return flagged | (cand[C.TTFT] >= THINKING_TTFT_S)
+
+
 def _prompt_text(messages: list) -> str:
     """Text of the last user message (falls back to every message), from string or multi-part contents."""
 
@@ -198,6 +222,12 @@ class Decision:
     baseline_impact: float
     quality_kept: float
     matched: list[str]
+    alternatives: list[dict] = field(default_factory=list)
+    fallbacks: list[str] = field(default_factory=list)
+
+    def switch_to(self, alternative: dict, failed: list[str]) -> Decision:
+        """The same decision served by the next-greenest qualifying model."""
+        return replace(self, alternatives=[], fallbacks=list(failed), **alternative)
 
     @property
     def savings(self) -> float:
@@ -218,6 +248,7 @@ class Decision:
             "baseline_impact_per_query": round(self.baseline_impact, 5),
             "unit": C.IMPACTS[metric]["unit"],
             "matched": self.matched,
+            "fallbacks": self.fallbacks,
         }
 
     def headers(self) -> dict[str, str]:
@@ -238,6 +269,16 @@ class RoutingEngine:
         self._candidates: dict[str, pd.DataFrame] = {}
         self._mapping: dict[str, str] | None = None
         self._mapping_at = 0.0
+        self._cooldown: dict[str, float] = {}
+
+    def cool_down(self, model: str) -> None:
+        """Skip a model the upstream refused, for COOLDOWN_S seconds."""
+        self._cooldown[model] = time.monotonic() + COOLDOWN_S
+        log.warning("model=%s refused upstream; skipped for %d minutes", model, COOLDOWN_S // 60)
+
+    def cooling(self) -> set[str]:
+        now = time.monotonic()
+        return {model for model, until in self._cooldown.items() if until > now}
 
     def candidates(self, length: str) -> pd.DataFrame:
         if length not in self._candidates:
@@ -267,13 +308,30 @@ class RoutingEngine:
         if self.settings.mode == "forward":
             if not self._mapping:
                 raise ProxyError(502, "No model of the dataset is available upstream.", "upstream_error")
-            cand = cand[cand[C.MODEL].isin(self._mapping)]
+            cand = cand[cand[C.MODEL].isin(self._mapping) & ~cand[C.MODEL].isin(self.cooling())]
+        limit = _token_limit(body)
+        if limit is not None and limit < THINKING_MIN_TOKENS:
+            cand = cand[~thinking_models(cand)]
         constraints = O.Constraints(quality_floor=route.quality_floor, max_ttft=self.settings.max_ttft)
         rec = O.recommend(cand, task, constraints, self.settings.metric, self.settings.planning_mode)
         if rec.choice is None:
             raise ProxyError(422, "No available model meets the quality floor and latency limit for this request.")
         choice = rec.choice
-        effort = choice.get("effort") if isinstance(choice.get("effort"), str) else None
+
+        def effort_of(row: pd.Series) -> str | None:
+            return row.get("effort") if isinstance(row.get("effort"), str) else None
+
+        feasible = rec.ranked[rec.ranked["feasible"] & (rec.ranked[C.MODEL] != choice[C.MODEL])]
+        alternatives = [
+            {
+                "model": row[C.MODEL],
+                "upstream_model": (self._mapping or {}).get(row[C.MODEL]),
+                "effort": effort_of(row),
+                "impact": float(row["impact"]),
+                "quality_kept": float(row["quality_vs_best"]),
+            }
+            for _, row in feasible.head(MAX_FALLBACKS).iterrows()
+        ]
         return Decision(
             task=task,
             difficulty=route.difficulty,
@@ -282,11 +340,12 @@ class RoutingEngine:
             model=choice[C.MODEL],
             baseline=rec.baseline[C.MODEL],
             upstream_model=(self._mapping or {}).get(choice[C.MODEL]),
-            effort=effort,
+            effort=effort_of(choice),
             impact=float(choice["impact"]),
             baseline_impact=float(rec.baseline["impact"]),
             quality_kept=rec.quality_retained,
             matched=[w for words in route.matches.values() for w in words][:8],
+            alternatives=alternatives,
         )
 
 
@@ -432,51 +491,81 @@ def create_app(
             )
         elif settings.mode == "dry-run":
             raise ProxyError(400, f"Dry-run mode only routes {AUTO_MODEL} and {MODEL_PREFIX}<task> models.")
-        await stats.record(decision)
 
         if settings.mode == "dry-run":
+            await stats.record(decision)
             return JSONResponse(_dry_run_completion(decision, settings), headers=decision.headers())
-        return await _forward(request.app.state.client, body, decision)
+        response, served = await _forward(request.app.state.client, body, decision)
+        if response.status_code < 400:
+            await stats.record(served)
+        return response
 
-    async def _forward(client: httpx.AsyncClient, body: dict, decision: Decision | None) -> Response:
+    def _payload(body: dict, decision: Decision | None) -> dict:
         payload = dict(body)
-        headers = decision.headers() if decision else {}
         if decision:
             payload["model"] = decision.upstream_model
             if settings.send_reasoning_effort and decision.effort and "reasoning_effort" not in body:
                 payload["reasoning_effort"] = decision.effort
+        return payload
+
+    async def _send(client: httpx.AsyncClient, payload: dict) -> httpx.Response:
         url = f"{settings.upstream_url}/chat/completions"
+        request = client.build_request("POST", url, json=payload, headers=upstream_headers())
         try:
-            if payload.get("stream"):
-                upstream = await client.send(
-                    client.build_request("POST", url, json=payload, headers=upstream_headers()), stream=True
-                )
-                if upstream.status_code >= 400:
-                    content = await upstream.aread()
-                    await upstream.aclose()
-                    return Response(content, status_code=upstream.status_code, media_type="application/json")
-
-                async def relay():
-                    try:
-                        async for chunk in upstream.aiter_bytes():
-                            yield chunk
-                    finally:
-                        await upstream.aclose()
-
-                media_type = upstream.headers.get("content-type", "text/event-stream")
-                return StreamingResponse(relay(), media_type=media_type, headers=headers)
-            upstream = await client.post(url, json=payload, headers=upstream_headers())
+            return await client.send(request, stream=bool(payload.get("stream")))
         except httpx.TimeoutException as exc:
             raise ProxyError(504, "The upstream model did not answer in time.", "upstream_error") from exc
         except httpx.HTTPError as exc:
             raise ProxyError(502, f"Upstream request failed ({type(exc).__name__}).", "upstream_error") from exc
-        try:
-            data = upstream.json()
-        except ValueError:
-            return Response(upstream.content, status_code=upstream.status_code, headers=headers)
-        if decision and upstream.status_code < 400 and isinstance(data, dict):
-            data["rightsize"] = decision.metadata(settings.metric)
-        return JSONResponse(data, status_code=upstream.status_code, headers=headers)
+
+    async def _forward(
+        client: httpx.AsyncClient, body: dict, decision: Decision | None
+    ) -> tuple[Response, Decision | None]:
+        """Send the request upstream, falling back to the next-greenest qualifying model when one is refused."""
+        attempts: list[Decision | None] = [decision]
+        if decision is not None:
+            attempts += [decision.switch_to(alt, []) for alt in decision.alternatives[:MAX_FALLBACKS]]
+        failed: list[tuple[str, int]] = []
+        upstream: httpx.Response | None = None
+        served = decision
+        for index, attempt in enumerate(attempts):
+            served = replace(attempt, fallbacks=[m for m, _ in failed]) if attempt is not None else None
+            upstream = await _send(client, _payload(body, served))
+            is_last = index == len(attempts) - 1
+            if served is None or upstream.status_code not in FALLBACK_STATUS or is_last:
+                break
+            await upstream.aread()
+            await upstream.aclose()
+            failed.append((served.model, upstream.status_code))
+            log.warning("model=%s returned HTTP %d upstream; trying the next model", served.model, upstream.status_code)
+        assert upstream is not None
+        if upstream.status_code < 400:
+            # Another model succeeded, so the earlier refusals were about those models: skip them for a while.
+            for model, status in failed:
+                if status in COOLDOWN_STATUS:
+                    engine.cool_down(model)
+        headers = served.headers() if served else {}
+
+        streaming = upstream.headers.get("content-type", "").startswith("text/event-stream")
+        if upstream.status_code >= 400 or not streaming:
+            await upstream.aread()
+            await upstream.aclose()
+            try:
+                data = upstream.json()
+            except ValueError:
+                return Response(upstream.content, status_code=upstream.status_code, headers=headers), served
+            if served and upstream.status_code < 400 and isinstance(data, dict):
+                data["rightsize"] = served.metadata(settings.metric)
+            return JSONResponse(data, status_code=upstream.status_code, headers=headers), served
+
+        async def relay():
+            try:
+                async for chunk in upstream.aiter_bytes():
+                    yield chunk
+            finally:
+                await upstream.aclose()
+
+        return StreamingResponse(relay(), media_type=upstream.headers["content-type"], headers=headers), served
 
     return app
 
