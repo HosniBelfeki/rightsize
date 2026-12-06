@@ -1,0 +1,23 @@
+# RightSize Cloud demo on one VPS. The host's Caddy terminates TLS and forwards to 127.0.0.1:8787.
+# Secrets live in deploy/.env.cloud on the server (never committed):
+#   RIGHTSIZE_SECRET_KEY=<random>   RIGHTSIZE_HOUSE_KEY=<Vercel AI Gateway key>
+name: rightsize-cloud
+services:
+  rightsize:
+    build:
+      context: ..
+      dockerfile: Dockerfile.cloud
+    container_name: rightsize-cloud
+    env_file: .env.cloud
+    environment:
+      RIGHTSIZE_DATABASE: /data/rightsize.db
+      RIGHTSIZE_HOUSE_CAP_USD: "3"
+      RIGHTSIZE_TRIAL_CREDIT_USD: "0.5"
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - rightsize-data:/data
+    mem_limit: 1g
+    restart: unless-stopped
+volumes:
+  rightsize-data:

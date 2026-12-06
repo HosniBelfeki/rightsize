@@ -1,0 +1,117 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #f5f3ec;
+  --color-paper-2: #ece9df;
+  --color-ink: #15201a;
+  --color-muted: #6b7268;
+  --color-rule: #d9d5c8;
+  --color-grade-a: #1e8a4a;
+  --color-grade-b: #6db33f;
+  --color-grade-c: #e3c21c;
+  --color-grade-d: #ee8a1e;
+  --color-grade-e: #d64328;
+
+  --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  --radius-xs: 2px;
+
+  --animate-slide-in: slide-in 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-flash: flash 1800ms ease-out both;
+
+  @keyframes slide-in {
+    from {
+      opacity: 0;
+      transform: translateY(-18px);
+      max-height: 0;
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+      max-height: 200px;
+    }
+  }
+  @keyframes flash {
+    from {
+      background-color: rgb(30 138 74 / 0.12);
+    }
+    to {
+      background-color: transparent;
+    }
+  }
+}
+
+@layer base {
+  html,
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "tnum" 1;
+  }
+  ::selection {
+    background: var(--color-grade-c);
+    color: var(--color-ink);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+}
+
+@layer components {
+  /* Letter-spaced uppercase label */
+  .label {
+    font-family: var(--font-sans);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  .display {
+    font-family: var(--font-display);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 0.9;
+  }
+  /* The A→E ramp as a thin signature bar */
+  .ramp {
+    background: linear-gradient(
+      90deg,
+      var(--color-grade-a) 0 20%,
+      var(--color-grade-b) 20% 40%,
+      var(--color-grade-c) 40% 60%,
+      var(--color-grade-d) 60% 80%,
+      var(--color-grade-e) 80% 100%
+    );
+  }
+  /* Energy-label arrow tab */
+  .sticker {
+    clip-path: polygon(0 0, calc(100% - 0.6em) 0, 100% 50%, calc(100% - 0.6em) 100%, 0 100%);
+  }
+  .hatch {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      transparent 0 5px,
+      rgb(21 32 26 / 0.07) 5px 6px
+    );
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}

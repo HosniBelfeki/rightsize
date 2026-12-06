@@ -33,9 +33,10 @@ import re
 import time
 import uuid
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
+from typing import Protocol
 
 import httpx
 import pandas as pd
@@ -361,6 +362,7 @@ class RoutingEngine:
         self._cooldown: dict[str, float] = {}
         self._prices: dict[str, tuple[float, float]] = {}
         self._affinity: dict[str, tuple[str, float]] = {}
+        self.refresh_lock = asyncio.Lock()  # concurrent first requests fetch the upstream catalogue once
 
     def remember(self, session: str | None, model: str) -> None:
         """Keep ``model`` for this conversation (see AFFINITY_TTL_S)."""
@@ -404,23 +406,33 @@ class RoutingEngine:
     def mapping(self) -> dict[str, str] | None:
         return self._mapping
 
-    def decide(self, prompt: str, body: dict, forced_task: str | None = None) -> Decision:
+    def decide(
+        self,
+        prompt: str,
+        body: dict,
+        forced_task: str | None = None,
+        settings: ProxySettings | None = None,
+        scope: str | None = None,
+    ) -> Decision:
+        """Route one request. ``settings`` overrides the engine's own (one engine can serve several RightSize Cloud
+        Projects that share an Upstream) and ``scope`` keeps their session-affinity keys apart."""
+        settings = settings or self.settings
         route = R.route(prompt)
         task = forced_task or route.task
         length = _length_from_request(body, route.length)
         cand = self.candidates(length)
         if cand.empty:
             raise ProxyError(503, f"No snapshot data for {length} answers.", "server_error")
-        if self.settings.mode == "forward":
+        if settings.mode == "forward":
             if not self._mapping:
                 raise ProxyError(502, "No model of the dataset is available upstream.", "upstream_error")
             cand = cand[cand[C.MODEL].isin(self._mapping) & ~cand[C.MODEL].isin(self.cooling())]
         limit = _token_limit(body)
         if limit is not None and limit < THINKING_MIN_TOKENS:
             cand = cand[~thinking_models(cand)]
-        floor = self.settings.quality_floor or route.quality_floor
-        constraints = O.Constraints(quality_floor=floor, max_ttft=self.settings.max_ttft)
-        rec = O.recommend(cand, task, constraints, self.settings.metric, self.settings.planning_mode)
+        floor = settings.quality_floor or route.quality_floor
+        constraints = O.Constraints(quality_floor=floor, max_ttft=settings.max_ttft)
+        rec = O.recommend(cand, task, constraints, settings.metric, settings.planning_mode)
         if rec.choice is None:
             raise ProxyError(422, "No available model meets the quality floor and latency limit for this request.")
 
@@ -434,7 +446,7 @@ class RoutingEngine:
 
         feasible["est_cost"] = feasible[C.MODEL].map(cost_of)
         baseline_cost = cost_of(rec.baseline[C.MODEL])
-        objective = self.settings.objective
+        objective = settings.objective
         if objective != "carbon" and feasible["est_cost"].notna().any():
             if pd.isna(baseline_cost) or baseline_cost <= 0:
                 baseline_cost = float(feasible["est_cost"].median())
@@ -447,6 +459,8 @@ class RoutingEngine:
         else:
             objective = "carbon"  # no prices (dry run, or the upstream publishes none): rank by footprint only
         session = session_key(body.get("messages", []))
+        if session and scope:
+            session = f"{scope}:{session}"
         keep = self.preferred(session)
         sticky = keep is not None and keep in set(feasible[C.MODEL])
         if sticky:
@@ -559,15 +573,48 @@ class Stats:
 # ----------------------------------------------------------------------------------------------------------------------
 # Application
 # ----------------------------------------------------------------------------------------------------------------------
+@dataclass
+class Tenant:
+    """Whom a request is served for: the settings, engine and counters to use, and where to report the outcome.
+
+    Self-hosted, one Tenant serves every request. On RightSize Cloud a Tenancy builds one per request from the
+    Access token (see ``rightsize.cloud``).
+    """
+
+    settings: ProxySettings
+    engine: RoutingEngine
+    stats: Stats
+    scope: str | None = None  # keeps session-affinity keys of different Projects apart
+    note: str | None = None  # why the request is answered as a dry run, shown in the reply
+    # Called once per request with (tenant, decision, outcome, upstream usage, request body); never stores the body.
+    on_done: Callable[[Tenant, Decision | None, str, dict | None, dict], Awaitable[None]] | None = None
+    info: dict = field(default_factory=dict)  # free space for the Tenancy
+
+
+class Tenancy(Protocol):
+    """Per-request settings resolver used by RightSize Cloud (Self-hosted deployments have none)."""
+
+    async def resolve(self, request: Request) -> Tenant:
+        """Authenticate the request and return its Tenant; raise ProxyError (401, 402...) to refuse it."""
+        ...
+
+    async def stats(self, tenant: Tenant) -> dict:
+        """Figures for ``/stats``."""
+        ...
+
+
 def create_app(
     settings: ProxySettings | None = None,
     candidates_fn: Callable[[str], pd.DataFrame] | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
+    tenancy: Tenancy | None = None,
 ) -> FastAPI:
-    """Build the proxy application. ``candidates_fn`` and ``transport`` exist so tests run without data or network."""
+    """Build the proxy application. ``candidates_fn`` and ``transport`` exist so tests run without data or network;
+    ``tenancy`` makes the proxy multi-tenant (RightSize Cloud)."""
     settings = settings or ProxySettings.from_env()
     engine = RoutingEngine(settings, candidates_fn)
     stats = Stats()
+    local = Tenant(settings, engine, stats)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -586,38 +633,51 @@ def create_app(
         if not hmac.compare_digest(token.encode(), settings.access_token.encode()):
             raise ProxyError(401, "Invalid or missing proxy token.", "authentication_error", "invalid_api_key")
 
-    def check_budget() -> None:
-        if settings.budget_usd is not None and stats.cost_usd >= settings.budget_usd:
+    async def resolve(request: Request) -> Tenant:
+        if tenancy is not None:
+            return await tenancy.resolve(request)
+        check_auth(request)
+        return local
+
+    def check_budget(tenant: Tenant) -> None:
+        cap, spent = tenant.settings.budget_usd, tenant.stats.cost_usd
+        if cap is not None and spent >= cap:
             raise ProxyError(
                 402,
-                f"Spending cap of ${settings.budget_usd:.2f} reached (${stats.cost_usd:.4f} spent since start). "
+                f"Spending cap of ${cap:.2f} reached (${spent:.4f} spent since start). "
                 "Raise RIGHTSIZE_BUDGET_USD or restart the proxy.",
                 "insufficient_quota",
                 "budget_exceeded",
             )
 
-    def upstream_headers() -> dict[str, str]:
-        return {"Authorization": f"Bearer {settings.upstream_key}", "Content-Type": "application/json"}
+    def upstream_headers(s: ProxySettings) -> dict[str, str]:
+        return {"Authorization": f"Bearer {s.upstream_key}", "Content-Type": "application/json"}
 
-    refresh_lock = asyncio.Lock()
-
-    async def refresh_upstream_models(client: httpx.AsyncClient) -> None:
-        if engine.mapping_is_fresh():
+    async def refresh_upstream_models(tenant: Tenant, client: httpx.AsyncClient) -> None:
+        if tenant.engine.mapping_is_fresh():
             return
-        async with refresh_lock:  # concurrent first requests fetch the catalogue once
-            if engine.mapping_is_fresh():
+        async with tenant.engine.refresh_lock:
+            if tenant.engine.mapping_is_fresh():
                 return
-            await _fetch_upstream_models(client)
+            await _fetch_upstream_models(tenant, client)
 
-    async def _fetch_upstream_models(client: httpx.AsyncClient) -> None:
+    async def _fetch_upstream_models(tenant: Tenant, client: httpx.AsyncClient) -> None:
+        s = tenant.settings
         try:
-            response = await client.get(f"{settings.upstream_url}/models", headers=upstream_headers())
+            response = await client.get(f"{s.upstream_url}/models", headers=upstream_headers(s))
         except httpx.HTTPError as exc:
             raise ProxyError(502, f"Could not list upstream models ({type(exc).__name__}).", "upstream_error") from exc
         if response.status_code != 200:
             raise ProxyError(502, f"Upstream model list failed with HTTP {response.status_code}.", "upstream_error")
         models = [m for m in response.json().get("data", []) if isinstance(m, dict) and m.get("id")]
-        engine.set_upstream_models([m["id"] for m in models], parse_prices(models))
+        tenant.engine.set_upstream_models([m["id"] for m in models], parse_prices(models))
+
+    async def report(tenant: Tenant, decision: Decision | None, outcome: str, usage: object, body: dict) -> None:
+        if tenant.on_done is not None:
+            try:
+                await tenant.on_done(tenant, decision, outcome, usage if isinstance(usage, dict) else None, body)
+            except Exception:  # recording must never break a reply
+                log.exception("could not record the decision")
 
     @app.exception_handler(ProxyError)
     async def handle_proxy_error(_: Request, exc: ProxyError) -> JSONResponse:
@@ -629,40 +689,48 @@ def create_app(
 
     @app.get("/v1/models")
     async def models(request: Request) -> dict:
-        check_auth(request)
+        await resolve(request)
         ids = [AUTO_MODEL] + [f"{MODEL_PREFIX}{task}" for task in C.TASKS]
         return {"object": "list", "data": [{"id": i, "object": "model", "owned_by": "rightsize"} for i in ids]}
 
     @app.get("/stats")
     async def get_stats(request: Request) -> dict:
-        check_auth(request)
+        tenant = await resolve(request)
+        if tenancy is not None:
+            return await tenancy.stats(tenant)
         return stats.summary(settings)
 
     @app.post("/v1/chat/completions", response_model=None)
     async def chat_completions(request: Request) -> Response:
-        check_auth(request)
+        tenant = await resolve(request)
         raw = await request.body()
-        if len(raw) > settings.max_body_bytes:
-            raise ProxyError(413, f"Request body larger than {settings.max_body_bytes:,} bytes.")
+        limit = tenant.settings.max_body_bytes
+        if len(raw) > limit:
+            raise ProxyError(413, f"Request body larger than {limit:,} bytes.")
         try:
             body = json.loads(raw)
         except (json.JSONDecodeError, UnicodeDecodeError) as exc:
             raise ProxyError(400, "Request body is not valid JSON.") from exc
+        return await complete(tenant, body, request.app.state.client)
+
+    async def complete(tenant: Tenant, body: object, client: httpx.AsyncClient) -> Response:
+        """Route and answer one chat completion request for ``tenant`` (also used by the Console's playground)."""
         if not isinstance(body, dict) or not isinstance(body.get("messages"), list) or not body["messages"]:
             raise ProxyError(400, "'messages' must be a non-empty list.")
-
+        s = tenant.settings
         requested = str(body.get("model") or AUTO_MODEL)
         decision: Decision | None = None
         if requested.startswith(MODEL_PREFIX):
             forced = requested[len(MODEL_PREFIX) :]
             if forced != "auto" and forced not in C.TASKS:
                 raise ProxyError(400, f"Unknown model {requested!r}; use {AUTO_MODEL} or {MODEL_PREFIX}<task>.")
-            client: httpx.AsyncClient = request.app.state.client
-            if settings.mode == "forward":
-                check_budget()
-                await refresh_upstream_models(client)
+            if s.mode == "forward":
+                check_budget(tenant)
+                await refresh_upstream_models(tenant, client)
             prompt = _prompt_text(body["messages"])
-            decision = await asyncio.to_thread(engine.decide, prompt, body, None if forced == "auto" else forced)
+            decision = await asyncio.to_thread(
+                tenant.engine.decide, prompt, body, None if forced == "auto" else forced, s, tenant.scope
+            )
             log.info(
                 "routed task=%s difficulty=%s model=%s%s carbon_savings=%.0f%% est_cost=%s",
                 decision.task,
@@ -672,30 +740,37 @@ def create_app(
                 decision.savings * 100,
                 "n/a" if decision.est_cost_usd is None else f"${decision.est_cost_usd:.4f}",
             )
-        elif settings.mode == "dry-run":
+        elif s.mode == "dry-run":
             raise ProxyError(400, f"Dry-run mode only routes {AUTO_MODEL} and {MODEL_PREFIX}<task> models.")
         else:
-            check_budget()
+            check_budget(tenant)
 
-        if settings.mode == "dry-run":
-            await stats.record(decision)
-            return JSONResponse(_dry_run_completion(decision, settings), headers=decision.headers())
-        response, served = await _forward(request.app.state.client, body, decision)
+        if s.mode == "dry-run":
+            await tenant.stats.record(decision)
+            await report(tenant, decision, "dry_run", None, body)
+            return JSONResponse(_dry_run_completion(decision, s, tenant.note), headers=decision.headers())
+        try:
+            response, served = await _forward(tenant, client, body, decision)
+        except ProxyError:
+            await report(tenant, decision, "failed", None, body)
+            raise
         if response.status_code < 400:
-            await stats.record(served)
+            await tenant.stats.record(served)
         return response
 
-    def _payload(body: dict, decision: Decision | None) -> dict:
+    app.state.complete = complete
+
+    def _payload(s: ProxySettings, body: dict, decision: Decision | None) -> dict:
         payload = dict(body)
         if decision:
             payload["model"] = decision.upstream_model
-            if settings.send_reasoning_effort and decision.effort and "reasoning_effort" not in body:
+            if s.send_reasoning_effort and decision.effort and "reasoning_effort" not in body:
                 payload["reasoning_effort"] = decision.effort
         return payload
 
-    async def _send(client: httpx.AsyncClient, payload: dict) -> httpx.Response:
-        url = f"{settings.upstream_url}/chat/completions"
-        request = client.build_request("POST", url, json=payload, headers=upstream_headers())
+    async def _send(s: ProxySettings, client: httpx.AsyncClient, payload: dict) -> httpx.Response:
+        url = f"{s.upstream_url}/chat/completions"
+        request = client.build_request("POST", url, json=payload, headers=upstream_headers(s))
         try:
             return await client.send(request, stream=bool(payload.get("stream")))
         except httpx.TimeoutException as exc:
@@ -704,9 +779,10 @@ def create_app(
             raise ProxyError(502, f"Upstream request failed ({type(exc).__name__}).", "upstream_error") from exc
 
     async def _forward(
-        client: httpx.AsyncClient, body: dict, decision: Decision | None
+        tenant: Tenant, client: httpx.AsyncClient, body: dict, decision: Decision | None
     ) -> tuple[Response, Decision | None]:
         """Send the request upstream, falling back to the next-greenest qualifying model when one is refused."""
+        s, routing = tenant.settings, tenant.engine
         attempts: list[Decision | None] = [decision]
         if decision is not None:
             attempts += [decision.switch_to(alt, []) for alt in decision.alternatives[:MAX_FALLBACKS]]
@@ -715,7 +791,7 @@ def create_app(
         served = decision
         for index, attempt in enumerate(attempts):
             served = replace(attempt, fallbacks=[m for m, _ in failed]) if attempt is not None else None
-            upstream = await _send(client, _payload(body, served))
+            upstream = await _send(s, client, _payload(s, body, served))
             is_last = index == len(attempts) - 1
             if served is None or upstream.status_code not in FALLBACK_STATUS or is_last:
                 break
@@ -728,10 +804,11 @@ def create_app(
             # Another model succeeded, so the earlier refusals were about those models: skip them for a while.
             for model, status in failed:
                 if status in COOLDOWN_STATUS:
-                    engine.cool_down(model)
+                    routing.cool_down(model)
             if served is not None and failed:
-                engine.remember(served.session, served.model)
+                routing.remember(served.session, served.model)
         headers = served.headers() if served else {}
+        outcome = "answered" if upstream.status_code < 400 else "failed"
 
         streaming = upstream.headers.get("content-type", "").startswith("text/event-stream")
         if upstream.status_code >= 400 or not streaming:
@@ -740,15 +817,19 @@ def create_app(
             try:
                 data = upstream.json()
             except ValueError:
+                await report(tenant, served, outcome, None, body)
                 return Response(upstream.content, status_code=upstream.status_code, headers=headers), served
+            usage = data.get("usage") if isinstance(data, dict) else None
             if upstream.status_code < 400 and isinstance(data, dict):
-                await stats.add_cost(data.get("usage"))
+                await tenant.stats.add_cost(usage)
             if served and upstream.status_code < 400 and isinstance(data, dict):
-                data["rightsize"] = served.metadata(settings.metric)
+                data["rightsize"] = served.metadata(s.metric)
+            await report(tenant, served, outcome, usage if upstream.status_code < 400 else None, body)
             return JSONResponse(data, status_code=upstream.status_code, headers=headers), served
 
         async def relay():
             pending = ""
+            usage = None
             try:
                 async for chunk in upstream.aiter_bytes():
                     yield chunk
@@ -762,16 +843,18 @@ def create_app(
                             except ValueError:
                                 continue
                             if isinstance(event, dict):
-                                await stats.add_cost(event.get("usage"))
+                                usage = event.get("usage") or usage
+                                await tenant.stats.add_cost(event.get("usage"))
             finally:
                 await upstream.aclose()
+                await report(tenant, served, outcome, usage, body)
 
         return StreamingResponse(relay(), media_type=upstream.headers["content-type"], headers=headers), served
 
     return app
 
 
-def _dry_run_completion(decision: Decision, settings: ProxySettings) -> dict:
+def _dry_run_completion(decision: Decision, settings: ProxySettings, note: str | None = None) -> dict:
     """An OpenAI-shaped completion whose message explains the routing decision (no model is called)."""
     unit = C.IMPACTS[settings.metric]["unit"]
     head = (
@@ -789,7 +872,7 @@ def _dry_run_completion(decision: Decision, settings: ProxySettings) -> dict:
             f"{C.IMPACTS[settings.metric]['label'].lower()} ({decision.impact:.3f} vs {decision.baseline_impact:.3f} "
             f"{unit} per query) at {decision.quality_kept:.0%} of the quality."
         )
-    text = head + body + " Set AI_GATEWAY_API_KEY to forward requests."
+    text = head + body + " " + (note or "Set AI_GATEWAY_API_KEY to forward requests.")
     return {
         "id": f"chatcmpl-rightsize-{uuid.uuid4().hex[:12]}",
         "object": "chat.completion",
