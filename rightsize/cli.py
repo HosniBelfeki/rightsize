@@ -242,6 +242,10 @@ def cmd_serve(args: argparse.Namespace) -> int:
         env["RIGHTSIZE_METRIC"] = args.metric
     if args.planning_mode:
         env["RIGHTSIZE_PLANNING_MODE"] = args.planning_mode
+    if args.objective:
+        env["RIGHTSIZE_OBJECTIVE"] = args.objective
+    if args.budget is not None:
+        env["RIGHTSIZE_BUDGET_USD"] = str(args.budget)
     try:
         settings = ProxySettings.from_env(env)
     except ValueError as exc:
@@ -256,7 +260,11 @@ def cmd_serve(args: argparse.Namespace) -> int:
         return 2
     # Show routing decisions (task, difficulty, model, saving); prompts are never logged.
     logging.getLogger("rightsize.proxy").setLevel(logging.INFO)
-    print(f"RightSize proxy ({settings.mode}) on http://{args.host}:{args.port}/v1  model: rightsize/auto")
+    budget = f", budget ${settings.budget_usd:.2f}" if settings.budget_usd else ""
+    print(
+        f"RightSize proxy ({settings.mode}, objective {settings.objective}{budget}) on "
+        f"http://{args.host}:{args.port}/v1  model: rightsize/auto"
+    )
     uvicorn.run(create_app(settings), host=args.host, port=args.port, log_level="info")
     return EXIT_OK
 
@@ -313,6 +321,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--mode", choices=["dry-run", "forward"], help="default: forward if AI_GATEWAY_API_KEY is set")
     p.add_argument("--metric", choices=list(C.IMPACTS), help="footprint to minimise (default: carbon)")
     p.add_argument("--planning-mode", choices=list(O.MODES), help="planning mode (default: robust)")
+    p.add_argument(
+        "--objective",
+        choices=["balanced", "carbon", "cost"],
+        help="what to minimise among qualifying models (default: balanced, carbon and dollars together)",
+    )
+    p.add_argument("--budget", type=float, help="stop forwarding once this many USD have been spent")
     p.add_argument("--env-file", default=".env", help="file with variables such as AI_GATEWAY_API_KEY (default: .env)")
     p.set_defaults(func=cmd_serve)
     return parser

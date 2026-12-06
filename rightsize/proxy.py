@@ -13,7 +13,12 @@ Security and privacy:
 * the upstream key is read from the environment (``AI_GATEWAY_API_KEY``) and is never logged or returned;
 * the proxy can require its own access token (``RIGHTSIZE_PROXY_TOKEN``), checked in constant time;
 * prompts are never logged or stored; only the routing decision is counted;
-* request bodies are capped (8 MB by default) and upstream calls have a timeout.
+* request bodies are capped (8 MB by default) and upstream calls have a timeout;
+* an optional spending cap (``RIGHTSIZE_BUDGET_USD``) stops forwarding once the cost reported by the upstream reaches it.
+
+Cost: the challenge dataset has no prices, so a carbon-only choice can pick an expensive model. In forward mode the proxy
+reads each model's token prices from the upstream catalogue and, with the default ``balanced`` objective, weighs the
+estimated dollar cost of the request against its carbon footprint. Quality and latency limits are applied first.
 """
 
 from __future__ import annotations
@@ -60,6 +65,8 @@ MAX_FALLBACKS = 2
 FALLBACK_STATUS = {400, 403, 404, 429, 500, 502, 503}
 COOLDOWN_STATUS = {400, 403, 404}
 COOLDOWN_S = 3600
+OBJECTIVES = ("balanced", "carbon", "cost")
+CHARS_PER_TOKEN = 4  # rough size of a token, used to estimate the input tokens of a request
 # Dataset company -> model creator slug used by gateways ("creator/model").
 CREATORS = {
     "OpenAI": "openai",
@@ -100,6 +107,8 @@ class ProxySettings:
     timeout_s: float = 120.0
     send_reasoning_effort: bool = True
     max_body_mb: float = DEFAULT_MAX_BODY_MB
+    objective: str = "balanced"
+    budget_usd: float | None = None
 
     def __post_init__(self) -> None:
         if self.mode not in {"dry-run", "forward"}:
@@ -112,6 +121,10 @@ class ProxySettings:
             raise ValueError(f"planning mode must be one of {list(O.MODES)}")
         if self.max_body_mb <= 0:
             raise ValueError("max_body_mb must be positive")
+        if self.objective not in OBJECTIVES:
+            raise ValueError(f"objective must be one of {list(OBJECTIVES)}")
+        if self.budget_usd is not None and self.budget_usd <= 0:
+            raise ValueError("budget_usd must be positive")
         self.upstream_url = self.upstream_url.rstrip("/")
 
     @property
@@ -125,7 +138,8 @@ class ProxySettings:
         ``AI_GATEWAY_API_KEY`` (upstream key), ``RIGHTSIZE_PROXY_MODE`` (``dry-run`` or ``forward``; default: forward
         when a key is set), ``RIGHTSIZE_UPSTREAM_URL``, ``RIGHTSIZE_PROXY_TOKEN``, ``RIGHTSIZE_METRIC``,
         ``RIGHTSIZE_PLANNING_MODE``, ``RIGHTSIZE_MAX_TTFT`` (0 = no cap), ``RIGHTSIZE_TIMEOUT_S`` and
-        ``RIGHTSIZE_MAX_BODY_MB``.
+        ``RIGHTSIZE_MAX_BODY_MB``, ``RIGHTSIZE_OBJECTIVE`` (``balanced``, ``carbon`` or ``cost``) and
+        ``RIGHTSIZE_BUDGET_USD``.
         """
         env = dict(os.environ) if env is None else env
         key = env.get("AI_GATEWAY_API_KEY") or None
@@ -140,6 +154,8 @@ class ProxySettings:
             max_ttft=None if max_ttft <= 0 else max_ttft,
             timeout_s=float(env.get("RIGHTSIZE_TIMEOUT_S", 120)),
             max_body_mb=float(env.get("RIGHTSIZE_MAX_BODY_MB", DEFAULT_MAX_BODY_MB)),
+            objective=env.get("RIGHTSIZE_OBJECTIVE", "balanced"),
+            budget_usd=float(env["RIGHTSIZE_BUDGET_USD"]) if env.get("RIGHTSIZE_BUDGET_USD") else None,
         )
 
 
@@ -188,6 +204,28 @@ def _length_from_request(body: dict, fallback: str) -> str:
     return C.LENGTH_ORDER[-1]
 
 
+def parse_prices(models: list[dict]) -> dict[str, tuple[float, float]]:
+    """Per-token (input, output) prices in USD from an upstream catalogue; models without both prices are left out."""
+    prices: dict[str, tuple[float, float]] = {}
+    for model in models:
+        pricing = model.get("pricing") if isinstance(model, dict) else None
+        if not isinstance(pricing, dict) or not model.get("id"):
+            continue
+        try:
+            price_in, price_out = float(pricing["input"]), float(pricing["output"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if price_in >= 0 and price_out >= 0:
+            prices[model["id"]] = (price_in, price_out)
+    return prices
+
+
+def estimate_tokens(body: dict, length: str) -> tuple[int, int]:
+    """Rough (input, output) token counts of a request: its messages and tools, and the expected answer length."""
+    size = len(json.dumps([body.get("messages", []), body.get("tools", [])], ensure_ascii=False))
+    return max(1, size // CHARS_PER_TOKEN), C.LENGTH_TOKENS[length]
+
+
 def _token_limit(body: dict) -> int | None:
     limit = body.get("max_completion_tokens") or body.get("max_tokens")
     if isinstance(limit, int) and not isinstance(limit, bool) and limit > 0:
@@ -234,6 +272,9 @@ class Decision:
     matched: list[str]
     alternatives: list[dict] = field(default_factory=list)
     fallbacks: list[str] = field(default_factory=list)
+    objective: str = "carbon"
+    est_cost_usd: float | None = None
+    baseline_cost_usd: float | None = None
 
     def switch_to(self, alternative: dict, failed: list[str]) -> Decision:
         """The same decision served by the next-greenest qualifying model."""
@@ -242,6 +283,12 @@ class Decision:
     @property
     def savings(self) -> float:
         return 1 - self.impact / self.baseline_impact if self.baseline_impact > 0 else 0.0
+
+    @property
+    def cost_savings(self) -> float | None:
+        if self.est_cost_usd is None or not self.baseline_cost_usd:
+            return None
+        return 1 - self.est_cost_usd / self.baseline_cost_usd
 
     def metadata(self, metric: str) -> dict:
         return {
@@ -259,6 +306,10 @@ class Decision:
             "unit": C.IMPACTS[metric]["unit"],
             "matched": self.matched,
             "fallbacks": self.fallbacks,
+            "objective": self.objective,
+            "est_cost_usd": None if self.est_cost_usd is None else round(self.est_cost_usd, 6),
+            "baseline_est_cost_usd": None if self.baseline_cost_usd is None else round(self.baseline_cost_usd, 6),
+            "cost_savings_pct": None if self.cost_savings is None else round(self.cost_savings * 100, 1),
         }
 
     def headers(self) -> dict[str, str]:
@@ -267,6 +318,7 @@ class Decision:
             "X-RightSize-Difficulty": self.difficulty,
             "X-RightSize-Model": self.model,
             "X-RightSize-Savings-Pct": f"{self.savings * 100:.1f}",
+            **({"X-RightSize-Est-Cost-USD": f"{self.est_cost_usd:.6f}"} if self.est_cost_usd is not None else {}),
         }
 
 
@@ -280,6 +332,7 @@ class RoutingEngine:
         self._mapping: dict[str, str] | None = None
         self._mapping_at = 0.0
         self._cooldown: dict[str, float] = {}
+        self._prices: dict[str, tuple[float, float]] = {}
 
     def cool_down(self, model: str) -> None:
         """Skip a model the upstream refused, for COOLDOWN_S seconds."""
@@ -295,9 +348,12 @@ class RoutingEngine:
             self._candidates[length] = self._candidates_fn(length)
         return self._candidates[length]
 
-    def set_upstream_models(self, upstream_ids: list[str]) -> None:
+    def set_upstream_models(
+        self, upstream_ids: list[str], prices: dict[str, tuple[float, float]] | None = None
+    ) -> None:
         cand = self.candidates(C.DEFAULT_LENGTH)
         self._mapping = map_to_upstream(cand, upstream_ids)
+        self._prices = prices or {}
         self._mapping_at = time.monotonic()
         log.info("Upstream serves %d of the %d dataset models", len(self._mapping), cand[C.MODEL].nunique())
 
@@ -326,21 +382,47 @@ class RoutingEngine:
         rec = O.recommend(cand, task, constraints, self.settings.metric, self.settings.planning_mode)
         if rec.choice is None:
             raise ProxyError(422, "No available model meets the quality floor and latency limit for this request.")
-        choice = rec.choice
+
+        mapping = self._mapping or {}
+        feasible = rec.ranked[rec.ranked["feasible"]].copy()
+        tokens_in, tokens_out = estimate_tokens(body, length)
+
+        def cost_of(model: str) -> float:
+            price = self._prices.get(mapping.get(model, ""))
+            return float("nan") if price is None else tokens_in * price[0] + tokens_out * price[1]
+
+        feasible["est_cost"] = feasible[C.MODEL].map(cost_of)
+        baseline_cost = cost_of(rec.baseline[C.MODEL])
+        objective = self.settings.objective
+        if objective != "carbon" and feasible["est_cost"].notna().any():
+            if pd.isna(baseline_cost) or baseline_cost <= 0:
+                baseline_cost = float(feasible["est_cost"].median())
+            base_impact = float(rec.baseline["impact"]) or 1.0
+            if objective == "cost":
+                feasible["score"] = feasible["est_cost"]
+            else:
+                feasible["score"] = feasible["impact"] / base_impact + feasible["est_cost"] / baseline_cost
+            feasible = feasible.sort_values(["score", "impact"], na_position="last")
+        else:
+            objective = "carbon"  # no prices (dry run, or the upstream publishes none): rank by footprint only
+        choice = feasible.iloc[0]
 
         def effort_of(row: pd.Series) -> str | None:
             return row.get("effort") if isinstance(row.get("effort"), str) else None
 
-        feasible = rec.ranked[rec.ranked["feasible"] & (rec.ranked[C.MODEL] != choice[C.MODEL])]
+        def as_cost(value: float) -> float | None:
+            return None if pd.isna(value) else float(value)
+
         alternatives = [
             {
                 "model": row[C.MODEL],
-                "upstream_model": (self._mapping or {}).get(row[C.MODEL]),
+                "upstream_model": mapping.get(row[C.MODEL]),
                 "effort": effort_of(row),
                 "impact": float(row["impact"]),
                 "quality_kept": float(row["quality_vs_best"]),
+                "est_cost_usd": as_cost(row["est_cost"]),
             }
-            for _, row in feasible.head(MAX_FALLBACKS).iterrows()
+            for _, row in feasible.iloc[1 : 1 + MAX_FALLBACKS].iterrows()
         ]
         return Decision(
             task=task,
@@ -349,13 +431,16 @@ class RoutingEngine:
             quality_floor=route.quality_floor,
             model=choice[C.MODEL],
             baseline=rec.baseline[C.MODEL],
-            upstream_model=(self._mapping or {}).get(choice[C.MODEL]),
+            upstream_model=mapping.get(choice[C.MODEL]),
             effort=effort_of(choice),
             impact=float(choice["impact"]),
             baseline_impact=float(rec.baseline["impact"]),
-            quality_kept=rec.quality_retained,
+            quality_kept=float(choice["quality_vs_best"]),
             matched=[w for words in route.matches.values() for w in words][:8],
             alternatives=alternatives,
+            objective=objective,
+            est_cost_usd=as_cost(choice["est_cost"]),
+            baseline_cost_usd=as_cost(baseline_cost),
         )
 
 
@@ -371,7 +456,21 @@ class Stats:
     baseline_impact: float = 0.0
     by_task: Counter = field(default_factory=Counter)
     by_model: Counter = field(default_factory=Counter)
+    cost_usd: float = 0.0
+    cost_reports: int = 0
     lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
+
+    async def add_cost(self, usage: object) -> None:
+        """Add the cost an upstream reports in a response's ``usage`` block (Vercel AI Gateway includes it)."""
+        if not isinstance(usage, dict):
+            return
+        try:
+            cost = float(usage.get("cost"))
+        except (TypeError, ValueError):
+            return
+        async with self.lock:
+            self.cost_usd += cost
+            self.cost_reports += 1
 
     async def record(self, decision: Decision | None) -> None:
         async with self.lock:
@@ -401,6 +500,10 @@ class Stats:
             "saved_pct": round(saved / self.baseline_impact * 100, 1) if self.baseline_impact > 0 else 0.0,
             "by_task": dict(self.by_task),
             "by_model": dict(self.by_model.most_common()),
+            "objective": settings.objective,
+            "cost_usd": round(self.cost_usd, 6),
+            "cost_reports": self.cost_reports,
+            "budget_usd": settings.budget_usd,
         }
 
 
@@ -434,6 +537,16 @@ def create_app(
         if not hmac.compare_digest(token.encode(), settings.access_token.encode()):
             raise ProxyError(401, "Invalid or missing proxy token.", "authentication_error", "invalid_api_key")
 
+    def check_budget() -> None:
+        if settings.budget_usd is not None and stats.cost_usd >= settings.budget_usd:
+            raise ProxyError(
+                402,
+                f"Spending cap of ${settings.budget_usd:.2f} reached (${stats.cost_usd:.4f} spent since start). "
+                "Raise RIGHTSIZE_BUDGET_USD or restart the proxy.",
+                "insufficient_quota",
+                "budget_exceeded",
+            )
+
     def upstream_headers() -> dict[str, str]:
         return {"Authorization": f"Bearer {settings.upstream_key}", "Content-Type": "application/json"}
 
@@ -454,8 +567,8 @@ def create_app(
             raise ProxyError(502, f"Could not list upstream models ({type(exc).__name__}).", "upstream_error") from exc
         if response.status_code != 200:
             raise ProxyError(502, f"Upstream model list failed with HTTP {response.status_code}.", "upstream_error")
-        ids = [m.get("id") for m in response.json().get("data", []) if isinstance(m, dict) and m.get("id")]
-        engine.set_upstream_models(ids)
+        models = [m for m in response.json().get("data", []) if isinstance(m, dict) and m.get("id")]
+        engine.set_upstream_models([m["id"] for m in models], parse_prices(models))
 
     @app.exception_handler(ProxyError)
     async def handle_proxy_error(_: Request, exc: ProxyError) -> JSONResponse:
@@ -497,18 +610,22 @@ def create_app(
                 raise ProxyError(400, f"Unknown model {requested!r}; use {AUTO_MODEL} or {MODEL_PREFIX}<task>.")
             client: httpx.AsyncClient = request.app.state.client
             if settings.mode == "forward":
+                check_budget()
                 await refresh_upstream_models(client)
             prompt = _prompt_text(body["messages"])
             decision = await asyncio.to_thread(engine.decide, prompt, body, None if forced == "auto" else forced)
             log.info(
-                "routed task=%s difficulty=%s model=%s savings=%.0f%%",
+                "routed task=%s difficulty=%s model=%s carbon_savings=%.0f%% est_cost=%s",
                 decision.task,
                 decision.difficulty,
                 decision.model,
                 decision.savings * 100,
+                "n/a" if decision.est_cost_usd is None else f"${decision.est_cost_usd:.4f}",
             )
         elif settings.mode == "dry-run":
             raise ProxyError(400, f"Dry-run mode only routes {AUTO_MODEL} and {MODEL_PREFIX}<task> models.")
+        else:
+            check_budget()
 
         if settings.mode == "dry-run":
             await stats.record(decision)
@@ -572,14 +689,28 @@ def create_app(
                 data = upstream.json()
             except ValueError:
                 return Response(upstream.content, status_code=upstream.status_code, headers=headers), served
+            if upstream.status_code < 400 and isinstance(data, dict):
+                await stats.add_cost(data.get("usage"))
             if served and upstream.status_code < 400 and isinstance(data, dict):
                 data["rightsize"] = served.metadata(settings.metric)
             return JSONResponse(data, status_code=upstream.status_code, headers=headers), served
 
         async def relay():
+            pending = ""
             try:
                 async for chunk in upstream.aiter_bytes():
                     yield chunk
+                    # Watch the event stream for the usage block, which carries the reported cost.
+                    pending += chunk.decode("utf-8", errors="ignore")
+                    *lines, pending = pending.split("\n")
+                    for line in lines:
+                        if line.startswith("data:") and '"usage"' in line:
+                            try:
+                                event = json.loads(line[5:].strip())
+                            except ValueError:
+                                continue
+                            if isinstance(event, dict):
+                                await stats.add_cost(event.get("usage"))
             finally:
                 await upstream.aclose()
 
