@@ -1,5 +1,7 @@
 # RightSize
 
+> **▶ [Watch the demo video (1 min)](https://drive.google.com/file/d/1KB1gVezbHnSRw56if1P9gUywsrnTtrNO/view?usp=sharing)**
+
 **Right-size every AI request.** RightSize recommends, for each task, the LLM configuration (model and reasoning effort) with the smallest environmental footprint that still meets the user's quality and speed requirements, and keeps that recommendation up to date as footprints drift.
 
 **Live:** [landing page](https://rightsize-eta.vercel.app) · [Console demo](https://rightsize-console.vercel.app)
