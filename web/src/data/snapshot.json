@@ -1,0 +1,5878 @@
+{
+ "snapshot_date": "2026-11-18",
+ "length": "Medium",
+ "tasks": [
+  {
+   "key": "general",
+   "label": "General assistant",
+   "description": "Everyday questions, summaries and mixed requests.",
+   "benchmarks": [
+    "Artificial Analysis Intelligence Index"
+   ]
+  },
+  {
+   "key": "coding",
+   "label": "Coding",
+   "description": "Writing, fixing and explaining code.",
+   "benchmarks": [
+    "LiveCodeBench (Coding)",
+    "SciCode (Coding)"
+   ]
+  },
+  {
+   "key": "agentic",
+   "label": "Agents and tool use",
+   "description": "Multi-step workflows that call tools or run commands.",
+   "benchmarks": [
+    "Terminal-Bench Hard (Agentic Coding & Terminal Use)",
+    "\ud835\udf0f\u00b2-Bench Telecom (Agentic Tool Use)"
+   ]
+  },
+  {
+   "key": "reasoning",
+   "label": "Analysis and reasoning",
+   "description": "Scientific, technical and expert-level analysis.",
+   "benchmarks": [
+    "GPQA Diamond (Scientific Reasoning)",
+    "Humanity's Last Exam (Reasoning & Knowledge)"
+   ]
+  },
+  {
+   "key": "math",
+   "label": "Mathematics",
+   "description": "Calculations, proofs and quantitative problems.",
+   "benchmarks": [
+    "AIME 2025 (Competition Math)"
+   ]
+  },
+  {
+   "key": "writing",
+   "label": "Writing and instructions",
+   "description": "Emails, reports and text that must follow precise instructions.",
+   "benchmarks": [
+    "IFBench (Instruction Following)"
+   ]
+  },
+  {
+   "key": "long_context",
+   "label": "Long documents",
+   "description": "Questions over long files, contracts or transcripts.",
+   "benchmarks": [
+    "AA-LCR (Long Context Reasoning)"
+   ]
+  },
+  {
+   "key": "factual",
+   "label": "Factual Q&A",
+   "description": "Knowledge questions where hallucinations are costly.",
+   "benchmarks": [
+    "AA-OmniscienceAccuracy",
+    "AA-OmniscienceNon-HallucinationRate"
+   ]
+  }
+ ],
+ "metrics": {
+  "carbon": {
+   "unit": "gCO2e",
+   "label": "Carbon"
+  },
+  "energy": {
+   "unit": "Wh",
+   "label": "Energy"
+  },
+  "water": {
+   "unit": "mL",
+   "label": "Water"
+  }
+ },
+ "modes": {
+  "expected": "Expected (latest estimate)",
+  "robust": "Robust (DriftGuard P90)",
+  "cautious": "Cautious (DriftGuard P90 + estimate uncertainty)"
+ },
+ "difficulty_floor": {
+  "easy": 0.8,
+  "medium": 0.9,
+  "hard": 0.95
+ },
+ "models": [
+  {
+   "model": "Llama 3.1 70B Standard",
+   "provider": "Meta",
+   "size": "Medium",
+   "ttft": 0.93,
+   "tps": 31.0,
+   "cv": 0.057,
+   "impact": {
+    "carbon": {
+     "expected": 1.12978,
+     "robust": 1.15403,
+     "cautious": 1.23784
+    },
+    "energy": {
+     "expected": 3.76592,
+     "robust": 3.84678,
+     "cautious": 4.12615
+    },
+    "water": {
+     "expected": 19.87615,
+     "robust": 20.30292,
+     "cautious": 21.77737
+    }
+   },
+   "quality": {
+    "general": 12.0,
+    "coding": 25.0,
+    "agentic": 9.0,
+    "reasoning": 23.0,
+    "math": 4.0,
+    "writing": 34.0,
+    "long_context": 6.0,
+    "factual": 22.0
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "Llama 3.1 70B Latency Optimized",
+   "provider": "Meta",
+   "size": "Medium",
+   "ttft": 0.59,
+   "tps": 146.0,
+   "cv": 0.169,
+   "impact": {
+    "carbon": {
+     "expected": 0.25653,
+     "robust": 0.27087,
+     "cautious": 0.32967
+    },
+    "energy": {
+     "expected": 0.8551,
+     "robust": 0.90292,
+     "cautious": 1.09889
+    },
+    "water": {
+     "expected": 4.51314,
+     "robust": 4.7655,
+     "cautious": 5.79982
+    }
+   },
+   "quality": {
+    "general": 12.0,
+    "coding": 25.0,
+    "agentic": 9.0,
+    "reasoning": 23.0,
+    "math": 4.0,
+    "writing": 34.0,
+    "long_context": 6.0,
+    "factual": 22.0
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "Llama 3.1 405B Latency Optimized",
+   "provider": "Meta",
+   "size": "Large",
+   "ttft": 0.74,
+   "tps": 83.0,
+   "cv": 0.133,
+   "impact": {
+    "carbon": {
+     "expected": 0.78435,
+     "robust": 0.8411,
+     "cautious": 0.9847
+    },
+    "energy": {
+     "expected": 2.61451,
+     "robust": 2.80365,
+     "cautious": 3.28235
+    },
+    "water": {
+     "expected": 13.7991,
+     "robust": 14.79737,
+     "cautious": 17.32389
+    }
+   },
+   "quality": {
+    "general": 17.0,
+    "coding": 30.0,
+    "agentic": 13.0,
+    "reasoning": 28.0,
+    "math": 3.0,
+    "writing": 39.0,
+    "long_context": 24.0,
+    "factual": 35.5
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "Llama 3 8B",
+   "provider": "Meta",
+   "size": "Micro",
+   "ttft": 0.57,
+   "tps": 102.0,
+   "cv": 0.042,
+   "impact": {
+    "carbon": {
+     "expected": 0.09667,
+     "robust": 0.10016,
+     "cautious": 0.1056
+    },
+    "energy": {
+     "expected": 0.32222,
+     "robust": 0.33386,
+     "cautious": 0.35201
+    },
+    "water": {
+     "expected": 1.70066,
+     "robust": 1.76209,
+     "cautious": 1.85787
+    }
+   },
+   "quality": {
+    "general": 6.0,
+    "coding": 11.0,
+    "agentic": 0.0,
+    "reasoning": 17.5,
+    "math": 0.0,
+    "writing": 25.0,
+    "long_context": 0.0,
+    "factual": 11.0
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": true,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "Gemini 2.5 Pro Vertex",
+   "provider": "Google",
+   "size": "Large",
+   "ttft": 24.59,
+   "tps": 120.0,
+   "cv": 0.24,
+   "impact": {
+    "carbon": {
+     "expected": 0.50912,
+     "robust": 0.55085,
+     "cautious": 0.72049
+    },
+    "energy": {
+     "expected": 2.20398,
+     "robust": 2.38465,
+     "cautious": 3.11902
+    },
+    "water": {
+     "expected": 3.03098,
+     "robust": 3.27943,
+     "cautious": 4.28937
+    }
+   },
+   "quality": {
+    "general": 35.0,
+    "coding": 61.5,
+    "agentic": 40.5,
+    "reasoning": 52.5,
+    "math": 88.0,
+    "writing": 49.0,
+    "long_context": 66.0,
+    "factual": 26.0
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "Kimi K2 Thinking",
+   "provider": "Moonshot",
+   "size": "Large",
+   "ttft": 15.9,
+   "tps": 133.0,
+   "cv": 0.401,
+   "impact": {
+    "carbon": {
+     "expected": 1.49529,
+     "robust": 1.54919,
+     "cautious": 2.34477
+    },
+    "energy": {
+     "expected": 4.98431,
+     "robust": 5.16398,
+     "cautious": 7.8159
+    },
+    "water": {
+     "expected": 26.30664,
+     "robust": 27.25495,
+     "cautious": 41.2515
+    }
+   },
+   "quality": {
+    "general": 41.0,
+    "coding": 63.5,
+    "agentic": 62.0,
+    "reasoning": 53.0,
+    "math": 95.0,
+    "writing": 68.0,
+    "long_context": 66.0,
+    "factual": 29.0
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "Grok 3 mini Reasoning (high) Fast",
+   "provider": "xAI",
+   "size": "Medium",
+   "ttft": 33.03,
+   "tps": 62.0,
+   "cv": 0.438,
+   "impact": {
+    "carbon": {
+     "expected": 1.06898,
+     "robust": 1.32265,
+     "cautious": 2.0652
+    },
+    "energy": {
+     "expected": 2.77657,
+     "robust": 3.43545,
+     "cautious": 5.36414
+    },
+    "water": {
+     "expected": 9.39036,
+     "robust": 11.61869,
+     "cautious": 18.14154
+    }
+   },
+   "quality": {
+    "general": 32.0,
+    "coding": 55.5,
+    "agentic": 53.5,
+    "reasoning": 45.0,
+    "math": 85.0,
+    "writing": 46.0,
+    "long_context": 50.0,
+    "factual": 45.0
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "Grok 3 mini Reasoning (high)",
+   "provider": "xAI",
+   "size": "Medium",
+   "ttft": 40.5,
+   "tps": 50.0,
+   "cv": 0.371,
+   "impact": {
+    "carbon": {
+     "expected": 1.14221,
+     "robust": 1.43288,
+     "cautious": 2.11353
+    },
+    "energy": {
+     "expected": 2.96677,
+     "robust": 3.72178,
+     "cautious": 5.48969
+    },
+    "water": {
+     "expected": 10.03363,
+     "robust": 12.58705,
+     "cautious": 18.56614
+    }
+   },
+   "quality": {
+    "general": 32.0,
+    "coding": 55.5,
+    "agentic": 53.5,
+    "reasoning": 45.0,
+    "math": 85.0,
+    "writing": 46.0,
+    "long_context": 50.0,
+    "factual": 45.0
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "Grok 3 Fast",
+   "provider": "xAI",
+   "size": "Large",
+   "ttft": 5.95,
+   "tps": 109.0,
+   "cv": 0.577,
+   "impact": {
+    "carbon": {
+     "expected": 2.40435,
+     "robust": 3.6877,
+     "cautious": 6.41398
+    },
+    "energy": {
+     "expected": 6.24506,
+     "robust": 9.57844,
+     "cautious": 16.65968
+    },
+    "water": {
+     "expected": 21.1208,
+     "robust": 32.39428,
+     "cautious": 56.34304
+    }
+   },
+   "quality": {
+    "general": 25.0,
+    "coding": 40.0,
+    "agentic": 30.0,
+    "reasoning": 37.0,
+    "math": 58.0,
+    "writing": 47.0,
+    "long_context": 55.0,
+    "factual": 21.5
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "Llama 3 70B",
+   "provider": "Meta",
+   "size": "Medium",
+   "ttft": 0.68,
+   "tps": 47.0,
+   "cv": 0.114,
+   "impact": {
+    "carbon": {
+     "expected": 0.79012,
+     "robust": 0.79586,
+     "cautious": 0.91187
+    },
+    "energy": {
+     "expected": 2.63373,
+     "robust": 2.65286,
+     "cautious": 3.03957
+    },
+    "water": {
+     "expected": 13.90054,
+     "robust": 14.0015,
+     "cautious": 16.04251
+    }
+   },
+   "quality": {
+    "general": 9.0,
+    "coding": 19.5,
+    "agentic": 0.5,
+    "reasoning": 21.0,
+    "math": 0.0,
+    "writing": 37.0,
+    "long_context": 0.0,
+    "factual": 15.5
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": true,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "Llama 3.1 8B",
+   "provider": "Meta",
+   "size": "Micro",
+   "ttft": 0.56,
+   "tps": 362.0,
+   "cv": 0.281,
+   "impact": {
+    "carbon": {
+     "expected": 0.03321,
+     "robust": 0.04161,
+     "cautious": 0.05657
+    },
+    "energy": {
+     "expected": 0.1107,
+     "robust": 0.13869,
+     "cautious": 0.18856
+    },
+    "water": {
+     "expected": 0.58428,
+     "robust": 0.73197,
+     "cautious": 0.99518
+    }
+   },
+   "quality": {
+    "general": 12.0,
+    "coding": 12.5,
+    "agentic": 8.5,
+    "reasoning": 15.5,
+    "math": 4.0,
+    "writing": 29.0,
+    "long_context": 16.0,
+    "factual": 33.0
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "Llama 4 Maverick",
+   "provider": "Meta",
+   "size": "Micro",
+   "ttft": 0.64,
+   "tps": 255.0,
+   "cv": 0.144,
+   "impact": {
+    "carbon": {
+     "expected": 0.04083,
+     "robust": 0.04881,
+     "cautious": 0.0578
+    },
+    "energy": {
+     "expected": 0.13611,
+     "robust": 0.1627,
+     "cautious": 0.19265
+    },
+    "water": {
+     "expected": 0.71839,
+     "robust": 0.85872,
+     "cautious": 1.0168
+    }
+   },
+   "quality": {
+    "general": 18.0,
+    "coding": 36.5,
+    "agentic": 12.5,
+    "reasoning": 36.0,
+    "math": 19.0,
+    "writing": 43.0,
+    "long_context": 46.0,
+    "factual": 18.5
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "Llama 3.2 1B",
+   "provider": "Meta",
+   "size": "Nano",
+   "ttft": 0.69,
+   "tps": 87.0,
+   "cv": 0.071,
+   "impact": {
+    "carbon": {
+     "expected": 0.10041,
+     "robust": 0.10436,
+     "cautious": 0.11391
+    },
+    "energy": {
+     "expected": 0.33471,
+     "robust": 0.34788,
+     "cautious": 0.37971
+    },
+    "water": {
+     "expected": 1.76658,
+     "robust": 1.83606,
+     "cautious": 2.00409
+    }
+   },
+   "quality": {
+    "general": 6.0,
+    "coding": 2.0,
+    "agentic": 0.0,
+    "reasoning": 12.5,
+    "math": 0.0,
+    "writing": 23.0,
+    "long_context": 5.0,
+    "factual": 20.0
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "Llama 3.2 3B",
+   "provider": "Meta",
+   "size": "Nano",
+   "ttft": 0.68,
+   "tps": 53.0,
+   "cv": 0.054,
+   "impact": {
+    "carbon": {
+     "expected": 0.15919,
+     "robust": 0.16486,
+     "cautious": 0.17622
+    },
+    "energy": {
+     "expected": 0.53062,
+     "robust": 0.54953,
+     "cautious": 0.58739
+    },
+    "water": {
+     "expected": 2.80054,
+     "robust": 2.90035,
+     "cautious": 3.10018
+    }
+   },
+   "quality": {
+    "general": 8.9,
+    "coding": 6.5,
+    "agentic": 12.01,
+    "reasoning": 15.0,
+    "math": 3.0,
+    "writing": 26.0,
+    "long_context": 2.0,
+    "factual": 23.23
+   },
+   "imputed": {
+    "general": true,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": true
+   }
+  },
+  {
+   "model": "Llama 3.2 90B (Vision)",
+   "provider": "Meta",
+   "size": "Large",
+   "ttft": 0.7,
+   "tps": 62.0,
+   "cv": 0.04,
+   "impact": {
+    "carbon": {
+     "expected": 1.06468,
+     "robust": 1.13574,
+     "cautious": 1.19468
+    },
+    "energy": {
+     "expected": 3.54893,
+     "robust": 3.78579,
+     "cautious": 3.98228
+    },
+    "water": {
+     "expected": 18.73088,
+     "robust": 19.98101,
+     "cautious": 21.01806
+    }
+   },
+   "quality": {
+    "general": 15.44,
+    "coding": 22.5,
+    "agentic": 16.76,
+    "reasoning": 24.0,
+    "math": 11.23,
+    "writing": 33.51,
+    "long_context": 17.36,
+    "factual": 24.77
+   },
+   "imputed": {
+    "general": true,
+    "coding": false,
+    "agentic": true,
+    "reasoning": false,
+    "math": true,
+    "writing": true,
+    "long_context": true,
+    "factual": true
+   }
+  },
+  {
+   "model": "Llama 3.3 70B",
+   "provider": "Meta",
+   "size": "Medium",
+   "ttft": 0.7,
+   "tps": 136.0,
+   "cv": 0.257,
+   "impact": {
+    "carbon": {
+     "expected": 0.27782,
+     "robust": 0.33037,
+     "cautious": 0.43914
+    },
+    "energy": {
+     "expected": 0.92606,
+     "robust": 1.10122,
+     "cautious": 1.4638
+    },
+    "water": {
+     "expected": 4.88766,
+     "robust": 5.81212,
+     "cautious": 7.72576
+    }
+   },
+   "quality": {
+    "general": 14.0,
+    "coding": 27.5,
+    "agentic": 15.0,
+    "reasoning": 27.0,
+    "math": 8.0,
+    "writing": 47.0,
+    "long_context": 15.0,
+    "factual": 16.5
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "o3-mini (high)",
+   "provider": "OpenAI",
+   "size": "Medium",
+   "ttft": 20.85,
+   "tps": 141.0,
+   "cv": 0.501,
+   "impact": {
+    "carbon": {
+     "expected": 1.26614,
+     "robust": 1.64101,
+     "cautious": 2.6937
+    },
+    "energy": {
+     "expected": 3.72393,
+     "robust": 4.8265,
+     "cautious": 7.92265
+    },
+    "water": {
+     "expected": 17.19656,
+     "robust": 22.28807,
+     "cautious": 36.58568
+    }
+   },
+   "quality": {
+    "general": 25.0,
+    "coding": 56.5,
+    "agentic": 18.5,
+    "reasoning": 44.5,
+    "math": 63.41,
+    "writing": 67.0,
+    "long_context": 39.0,
+    "factual": 21.0
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": true,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "Llama 4 Scout",
+   "provider": "Meta",
+   "size": "Micro",
+   "ttft": 0.64,
+   "tps": 215.0,
+   "cv": 0.195,
+   "impact": {
+    "carbon": {
+     "expected": 0.04991,
+     "robust": 0.05931,
+     "cautious": 0.07413
+    },
+    "energy": {
+     "expected": 0.16637,
+     "robust": 0.1977,
+     "cautious": 0.24711
+    },
+    "water": {
+     "expected": 0.87809,
+     "robust": 1.04346,
+     "cautious": 1.30424
+    }
+   },
+   "quality": {
+    "general": 14.0,
+    "coding": 23.5,
+    "agentic": 8.5,
+    "reasoning": 31.5,
+    "math": 14.0,
+    "writing": 40.0,
+    "long_context": 26.0,
+    "factual": 18.5
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "Mistral Large 2 (AWS)",
+   "provider": "Mistral AI",
+   "size": "Large",
+   "ttft": 0.7,
+   "tps": 31.0,
+   "cv": 0.115,
+   "impact": {
+    "carbon": {
+     "expected": 2.16409,
+     "robust": 2.26504,
+     "cautious": 2.60001
+    },
+    "energy": {
+     "expected": 7.21364,
+     "robust": 7.55015,
+     "cautious": 8.66671
+    },
+    "water": {
+     "expected": 38.07283,
+     "robust": 39.84889,
+     "cautious": 45.74196
+    }
+   },
+   "quality": {
+    "general": 12.58,
+    "coding": 27.0,
+    "agentic": 18.49,
+    "reasoning": 25.0,
+    "math": 0.0,
+    "writing": 32.0,
+    "long_context": 2.0,
+    "factual": 22.25
+   },
+   "imputed": {
+    "general": true,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": true
+   }
+  },
+  {
+   "model": "Mistral Medium 3",
+   "provider": "Mistral AI",
+   "size": "Large",
+   "ttft": 0.5,
+   "tps": 36.0,
+   "cv": 0.158,
+   "impact": {
+    "carbon": {
+     "expected": 1.94091,
+     "robust": 2.19415,
+     "cautious": 2.63722
+    },
+    "energy": {
+     "expected": 5.70855,
+     "robust": 6.45338,
+     "cautious": 7.75652
+    },
+    "water": {
+     "expected": 26.36127,
+     "robust": 29.80079,
+     "cautious": 35.8185
+    }
+   },
+   "quality": {
+    "general": 19.0,
+    "coding": 36.5,
+    "agentic": 14.0,
+    "reasoning": 31.0,
+    "math": 30.0,
+    "writing": 39.0,
+    "long_context": 28.0,
+    "factual": 28.5
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "o1",
+   "provider": "OpenAI",
+   "size": "Large",
+   "ttft": 24.11,
+   "tps": 101.0,
+   "cv": 0.301,
+   "impact": {
+    "carbon": {
+     "expected": 2.54907,
+     "robust": 3.03992,
+     "cautious": 4.21324
+    },
+    "energy": {
+     "expected": 7.49727,
+     "robust": 8.94094,
+     "cautious": 12.3919
+    },
+    "water": {
+     "expected": 34.62132,
+     "robust": 41.28797,
+     "cautious": 57.224
+    }
+   },
+   "quality": {
+    "general": 31.0,
+    "coding": 52.0,
+    "agentic": 38.0,
+    "reasoning": 41.5,
+    "math": 68.32,
+    "writing": 70.0,
+    "long_context": 59.0,
+    "factual": 33.0
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": true,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "o3",
+   "provider": "OpenAI",
+   "size": "Large",
+   "ttft": 6.0,
+   "tps": 113.0,
+   "cv": 0.352,
+   "impact": {
+    "carbon": {
+     "expected": 1.20673,
+     "robust": 1.56533,
+     "cautious": 2.27122
+    },
+    "energy": {
+     "expected": 3.54922,
+     "robust": 4.60391,
+     "cautious": 6.68007
+    },
+    "water": {
+     "expected": 16.38977,
+     "robust": 21.26018,
+     "cautious": 30.84759
+    }
+   },
+   "quality": {
+    "general": 38.0,
+    "coding": 61.0,
+    "agentic": 59.0,
+    "reasoning": 51.5,
+    "math": 88.0,
+    "writing": 71.0,
+    "long_context": 69.0,
+    "factual": 25.5
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "o3-mini",
+   "provider": "OpenAI",
+   "size": "Medium",
+   "ttft": 6.08,
+   "tps": 172.0,
+   "cv": 0.425,
+   "impact": {
+    "carbon": {
+     "expected": 0.54151,
+     "robust": 0.67151,
+     "cautious": 1.0374
+    },
+    "energy": {
+     "expected": 1.59268,
+     "robust": 1.97502,
+     "cautious": 3.05119
+    },
+    "water": {
+     "expected": 7.35475,
+     "robust": 9.12036,
+     "cautious": 14.08995
+    }
+   },
+   "quality": {
+    "general": 23.4,
+    "coding": 56.0,
+    "agentic": 18.0,
+    "reasoning": 42.0,
+    "math": 62.85,
+    "writing": 53.83,
+    "long_context": 44.36,
+    "factual": 21.85
+   },
+   "imputed": {
+    "general": true,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": true,
+    "writing": true,
+    "long_context": true,
+    "factual": true
+   }
+  },
+  {
+   "model": "Gemini 2.5 Pro (AI Studio)",
+   "provider": "Google",
+   "size": "Large",
+   "ttft": 17.52,
+   "tps": 134.0,
+   "cv": 0.326,
+   "impact": {
+    "carbon": {
+     "expected": 0.41786,
+     "robust": 0.46531,
+     "cautious": 0.65967
+    },
+    "energy": {
+     "expected": 1.80893,
+     "robust": 2.01433,
+     "cautious": 2.85572
+    },
+    "water": {
+     "expected": 2.48769,
+     "robust": 2.77017,
+     "cautious": 3.92727
+    }
+   },
+   "quality": {
+    "general": 35.0,
+    "coding": 61.5,
+    "agentic": 40.5,
+    "reasoning": 52.5,
+    "math": 88.0,
+    "writing": 49.0,
+    "long_context": 66.0,
+    "factual": 26.0
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "Llama 3.2 11B (Vision)",
+   "provider": "Meta",
+   "size": "Micro",
+   "ttft": 0.61,
+   "tps": 180.0,
+   "cv": 0.044,
+   "impact": {
+    "carbon": {
+     "expected": 0.05667,
+     "robust": 0.07711,
+     "cautious": 0.08145
+    },
+    "energy": {
+     "expected": 0.1889,
+     "robust": 0.25703,
+     "cautious": 0.27149
+    },
+    "water": {
+     "expected": 0.99697,
+     "robust": 1.35655,
+     "cautious": 1.43289
+    }
+   },
+   "quality": {
+    "general": 9.0,
+    "coding": 11.0,
+    "agentic": 8.0,
+    "reasoning": 13.5,
+    "math": 2.0,
+    "writing": 30.0,
+    "long_context": 12.0,
+    "factual": 14.0
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "Gemini 2.5 Flash (Vertex)",
+   "provider": "Google",
+   "size": "Large",
+   "ttft": 17.81,
+   "tps": 196.0,
+   "cv": 0.389,
+   "impact": {
+    "carbon": {
+     "expected": 0.37076,
+     "robust": 0.39415,
+     "cautious": 0.59068
+    },
+    "energy": {
+     "expected": 1.60504,
+     "robust": 1.70626,
+     "cautious": 2.55706
+    },
+    "water": {
+     "expected": 2.2073,
+     "robust": 2.3465,
+     "cautious": 3.51654
+    }
+   },
+   "quality": {
+    "general": 27.0,
+    "coding": 54.5,
+    "agentic": 23.0,
+    "reasoning": 45.0,
+    "math": 73.0,
+    "writing": 50.0,
+    "long_context": 62.0,
+    "factual": 27.0
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "GPT-4o (Aug)",
+   "provider": "OpenAI",
+   "size": "Large",
+   "ttft": 0.61,
+   "tps": 148.0,
+   "cv": 0.26,
+   "impact": {
+    "carbon": {
+     "expected": 0.55675,
+     "robust": 0.87399,
+     "cautious": 1.16557
+    },
+    "energy": {
+     "expected": 1.63749,
+     "robust": 2.57056,
+     "cautious": 3.42816
+    },
+    "water": {
+     "expected": 7.56171,
+     "robust": 11.87046,
+     "cautious": 15.83073
+    }
+   },
+   "quality": {
+    "general": 19.0,
+    "coding": 32.5,
+    "agentic": 18.5,
+    "reasoning": 27.5,
+    "math": 23.73,
+    "writing": 36.0,
+    "long_context": 35.0,
+    "factual": 32.5
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": true,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "GPT-5 nano (medium)",
+   "provider": "OpenAI",
+   "size": "Small",
+   "ttft": 36.52,
+   "tps": 151.0,
+   "cv": 0.413,
+   "impact": {
+    "carbon": {
+     "expected": 0.99915,
+     "robust": 1.27709,
+     "cautious": 1.9531
+    },
+    "energy": {
+     "expected": 2.93867,
+     "robust": 3.75614,
+     "cautious": 5.74442
+    },
+    "water": {
+     "expected": 13.57038,
+     "robust": 17.34533,
+     "cautious": 26.52691
+    }
+   },
+   "quality": {
+    "general": 26.0,
+    "coding": 55.0,
+    "agentic": 23.5,
+    "reasoning": 37.5,
+    "math": 78.0,
+    "writing": 66.0,
+    "long_context": 40.0,
+    "factual": 33.5
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "o3-pro",
+   "provider": "OpenAI",
+   "size": "Large",
+   "ttft": 92.77,
+   "tps": 25.0,
+   "cv": 0.307,
+   "impact": {
+    "carbon": {
+     "expected": 9.4865,
+     "robust": 11.21462,
+     "cautious": 15.6213
+    },
+    "energy": {
+     "expected": 27.90148,
+     "robust": 32.98417,
+     "cautious": 45.94501
+    },
+    "water": {
+     "expected": 128.84507,
+     "robust": 152.31618,
+     "cautious": 212.1675
+    }
+   },
+   "quality": {
+    "general": 34.62,
+    "coding": 60.28,
+    "agentic": 43.55,
+    "reasoning": 49.4,
+    "math": 80.9,
+    "writing": 60.19,
+    "long_context": 60.92,
+    "factual": 30.84
+   },
+   "imputed": {
+    "general": true,
+    "coding": true,
+    "agentic": true,
+    "reasoning": false,
+    "math": true,
+    "writing": true,
+    "long_context": true,
+    "factual": true
+   }
+  },
+  {
+   "model": "Claude 4 Opus",
+   "provider": "Anthropic",
+   "size": "Large",
+   "ttft": 8.21,
+   "tps": 38.0,
+   "cv": 0.218,
+   "impact": {
+    "carbon": {
+     "expected": 2.16068,
+     "robust": 2.36369,
+     "cautious": 3.02259
+    },
+    "energy": {
+     "expected": 7.20227,
+     "robust": 7.87897,
+     "cautious": 10.07531
+    },
+    "water": {
+     "expected": 38.0128,
+     "robust": 41.58437,
+     "cautious": 53.17642
+    }
+   },
+   "quality": {
+    "general": 33.83,
+    "coding": 52.0,
+    "agentic": 52.0,
+    "reasoning": 46.0,
+    "math": 73.0,
+    "writing": 54.0,
+    "long_context": 34.0,
+    "factual": 40.93
+   },
+   "imputed": {
+    "general": true,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": true
+   }
+  },
+  {
+   "model": "Claude 4 Sonnet",
+   "provider": "Anthropic",
+   "size": "Large",
+   "ttft": 9.07,
+   "tps": 52.0,
+   "cv": 0.265,
+   "impact": {
+    "carbon": {
+     "expected": 1.82982,
+     "robust": 1.95841,
+     "cautious": 2.62252
+    },
+    "energy": {
+     "expected": 6.09939,
+     "robust": 6.52805,
+     "cautious": 8.74173
+    },
+    "water": {
+     "expected": 32.19192,
+     "robust": 34.45436,
+     "cautious": 46.1379
+    }
+   },
+   "quality": {
+    "general": 39.0,
+    "coding": 53.0,
+    "agentic": 48.0,
+    "reasoning": 44.0,
+    "math": 74.0,
+    "writing": 55.0,
+    "long_context": 65.0,
+    "factual": 46.5
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "Claude 4.1 Opus",
+   "provider": "Anthropic",
+   "size": "Large",
+   "ttft": 9.6,
+   "tps": 36.0,
+   "cv": 0.213,
+   "impact": {
+    "carbon": {
+     "expected": 2.33321,
+     "robust": 2.56866,
+     "cautious": 3.27
+    },
+    "energy": {
+     "expected": 7.77738,
+     "robust": 8.56221,
+     "cautious": 10.90001
+    },
+    "water": {
+     "expected": 41.04819,
+     "robust": 45.19044,
+     "cautious": 57.52908
+    }
+   },
+   "quality": {
+    "general": 38.0,
+    "coding": 53.0,
+    "agentic": 52.5,
+    "reasoning": 46.5,
+    "math": 80.0,
+    "writing": 55.0,
+    "long_context": 66.0,
+    "factual": 39.49
+   },
+   "imputed": {
+    "general": true,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": true
+   }
+  },
+  {
+   "model": "Claude 4.5 Haiku",
+   "provider": "Anthropic",
+   "size": "Large",
+   "ttft": 11.45,
+   "tps": 117.0,
+   "cv": 0.452,
+   "impact": {
+    "carbon": {
+     "expected": 1.35534,
+     "robust": 1.6236,
+     "cautious": 2.56506
+    },
+    "energy": {
+     "expected": 4.5178,
+     "robust": 5.412,
+     "cautious": 8.55019
+    },
+    "water": {
+     "expected": 23.84446,
+     "robust": 28.56398,
+     "cautious": 45.12698
+    }
+   },
+   "quality": {
+    "general": 37.0,
+    "coding": 52.0,
+    "agentic": 41.0,
+    "reasoning": 38.5,
+    "math": 84.0,
+    "writing": 54.0,
+    "long_context": 70.0,
+    "factual": 45.5
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "Claude 4.5 Sonnet",
+   "provider": "Anthropic",
+   "size": "Large",
+   "ttft": 9.0,
+   "tps": 50.0,
+   "cv": 0.292,
+   "impact": {
+    "carbon": {
+     "expected": 1.88375,
+     "robust": 1.97747,
+     "cautious": 2.71721
+    },
+    "energy": {
+     "expected": 6.27917,
+     "robust": 6.59158,
+     "cautious": 9.05738
+    },
+    "water": {
+     "expected": 33.14082,
+     "robust": 34.78965,
+     "cautious": 47.80391
+    }
+   },
+   "quality": {
+    "general": 43.0,
+    "coding": 58.0,
+    "agentic": 57.0,
+    "reasoning": 50.0,
+    "math": 88.0,
+    "writing": 57.0,
+    "long_context": 66.0,
+    "factual": 42.5
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "DeepSeek R1 (Azure)",
+   "provider": "DeepSeek",
+   "size": "Large",
+   "ttft": 21.72,
+   "tps": 96.0,
+   "cv": 0.391,
+   "impact": {
+    "carbon": {
+     "expected": 2.30375,
+     "robust": 2.43548,
+     "cautious": 3.65495
+    },
+    "energy": {
+     "expected": 6.77573,
+     "robust": 7.16316,
+     "cautious": 10.74986
+    },
+    "water": {
+     "expected": 31.28935,
+     "robust": 33.07847,
+     "cautious": 49.64131
+    }
+   },
+   "quality": {
+    "general": 27.0,
+    "coding": 58.5,
+    "agentic": 26.5,
+    "reasoning": 48.0,
+    "math": 76.0,
+    "writing": 40.0,
+    "long_context": 55.0,
+    "factual": 23.5
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "DeepSeek V3 (Azure)",
+   "provider": "DeepSeek",
+   "size": "Large",
+   "ttft": 1.02,
+   "tps": 110.0,
+   "cv": 0.094,
+   "impact": {
+    "carbon": {
+     "expected": 0.70935,
+     "robust": 0.80739,
+     "cautious": 0.90446
+    },
+    "energy": {
+     "expected": 2.08634,
+     "robust": 2.37468,
+     "cautious": 2.66017
+    },
+    "water": {
+     "expected": 9.63441,
+     "robust": 10.96594,
+     "cautious": 12.28429
+    }
+   },
+   "quality": {
+    "general": 22.0,
+    "coding": 38.5,
+    "agentic": 31.0,
+    "reasoning": 35.0,
+    "math": 41.0,
+    "writing": 41.0,
+    "long_context": 41.0,
+    "factual": 22.5
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "GPT-3.5 Turbo",
+   "provider": "OpenAI",
+   "size": "Large",
+   "ttft": 0.6,
+   "tps": 108.0,
+   "cv": 0.262,
+   "impact": {
+    "carbon": {
+     "expected": 0.73562,
+     "robust": 0.86074,
+     "cautious": 1.15025
+    },
+    "energy": {
+     "expected": 2.16359,
+     "robust": 2.5316,
+     "cautious": 3.38308
+    },
+    "water": {
+     "expected": 9.99115,
+     "robust": 11.69056,
+     "cautious": 15.62257
+    }
+   },
+   "quality": {
+    "general": 9.25,
+    "coding": 14.22,
+    "agentic": 6.67,
+    "reasoning": 16.35,
+    "math": 0.0,
+    "writing": 28.21,
+    "long_context": 5.91,
+    "factual": 21.87
+   },
+   "imputed": {
+    "general": true,
+    "coding": true,
+    "agentic": true,
+    "reasoning": false,
+    "math": true,
+    "writing": true,
+    "long_context": true,
+    "factual": true
+   }
+  },
+  {
+   "model": "GPT-4",
+   "provider": "OpenAI",
+   "size": "Large",
+   "ttft": 0.85,
+   "tps": 34.0,
+   "cv": 0.278,
+   "impact": {
+    "carbon": {
+     "expected": 2.08803,
+     "robust": 2.87934,
+     "cautious": 3.90549
+    },
+    "energy": {
+     "expected": 6.14126,
+     "robust": 8.46865,
+     "cautious": 11.48672
+    },
+    "water": {
+     "expected": 28.35947,
+     "robust": 39.107,
+     "cautious": 53.04404
+    }
+   },
+   "quality": {
+    "general": 24.3,
+    "coding": 41.53,
+    "agentic": 28.54,
+    "reasoning": 35.91,
+    "math": 46.86,
+    "writing": 47.18,
+    "long_context": 38.53,
+    "factual": 27.19
+   },
+   "imputed": {
+    "general": true,
+    "coding": true,
+    "agentic": true,
+    "reasoning": true,
+    "math": true,
+    "writing": true,
+    "long_context": true,
+    "factual": true
+   }
+  },
+  {
+   "model": "GPT-4 Turbo",
+   "provider": "OpenAI",
+   "size": "Large",
+   "ttft": 1.38,
+   "tps": 37.0,
+   "cv": 0.29,
+   "impact": {
+    "carbon": {
+     "expected": 2.26346,
+     "robust": 2.54363,
+     "cautious": 3.49023
+    },
+    "energy": {
+     "expected": 6.65723,
+     "robust": 7.48125,
+     "cautious": 10.26539
+    },
+    "water": {
+     "expected": 30.74212,
+     "robust": 34.54735,
+     "cautious": 47.40412
+    }
+   },
+   "quality": {
+    "general": 18.02,
+    "coding": 30.5,
+    "agentic": 19.29,
+    "reasoning": 27.97,
+    "math": 18.42,
+    "writing": 37.35,
+    "long_context": 25.65,
+    "factual": 26.75
+   },
+   "imputed": {
+    "general": true,
+    "coding": false,
+    "agentic": true,
+    "reasoning": false,
+    "math": true,
+    "writing": true,
+    "long_context": true,
+    "factual": true
+   }
+  },
+  {
+   "model": "GPT-4.1",
+   "provider": "OpenAI",
+   "size": "Large",
+   "ttft": 0.6,
+   "tps": 111.0,
+   "cv": 0.24,
+   "impact": {
+    "carbon": {
+     "expected": 0.68373,
+     "robust": 0.87402,
+     "cautious": 1.14331
+    },
+    "energy": {
+     "expected": 2.01096,
+     "robust": 2.57065,
+     "cautious": 3.36269
+    },
+    "water": {
+     "expected": 9.28634,
+     "robust": 11.87088,
+     "cautious": 15.52842
+    }
+   },
+   "quality": {
+    "general": 26.0,
+    "coding": 42.0,
+    "agentic": 30.5,
+    "reasoning": 36.0,
+    "math": 35.0,
+    "writing": 43.0,
+    "long_context": 61.0,
+    "factual": 22.0
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "GPT-4.1 mini",
+   "provider": "OpenAI",
+   "size": "Medium",
+   "ttft": 0.53,
+   "tps": 80.0,
+   "cv": 0.222,
+   "impact": {
+    "carbon": {
+     "expected": 0.50563,
+     "robust": 0.5684,
+     "cautious": 0.72992
+    },
+    "energy": {
+     "expected": 1.48714,
+     "robust": 1.67176,
+     "cautious": 2.14682
+    },
+    "water": {
+     "expected": 6.86739,
+     "robust": 7.71993,
+     "cautious": 9.91372
+    }
+   },
+   "quality": {
+    "general": 23.0,
+    "coding": 44.0,
+    "agentic": 30.5,
+    "reasoning": 35.5,
+    "math": 46.0,
+    "writing": 38.0,
+    "long_context": 42.0,
+    "factual": 18.0
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "GPT-4.1 nano",
+   "provider": "OpenAI",
+   "size": "Small",
+   "ttft": 0.46,
+   "tps": 173.0,
+   "cv": 0.262,
+   "impact": {
+    "carbon": {
+     "expected": 0.13696,
+     "robust": 0.2038,
+     "cautious": 0.27219
+    },
+    "energy": {
+     "expected": 0.40281,
+     "robust": 0.59942,
+     "cautious": 0.80055
+    },
+    "water": {
+     "expected": 1.86014,
+     "robust": 2.76802,
+     "cautious": 3.69682
+    }
+   },
+   "quality": {
+    "general": 13.0,
+    "coding": 29.5,
+    "agentic": 10.5,
+    "reasoning": 27.5,
+    "math": 24.0,
+    "writing": 32.0,
+    "long_context": 17.0,
+    "factual": 16.5
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "GPT-4o (May)",
+   "provider": "OpenAI",
+   "size": "Large",
+   "ttft": 0.56,
+   "tps": 124.0,
+   "cv": 0.211,
+   "impact": {
+    "carbon": {
+     "expected": 0.63917,
+     "robust": 0.83042,
+     "cautious": 1.05464
+    },
+    "energy": {
+     "expected": 1.87992,
+     "robust": 2.4424,
+     "cautious": 3.10187
+    },
+    "water": {
+     "expected": 8.68122,
+     "robust": 11.27865,
+     "cautious": 14.32399
+    }
+   },
+   "quality": {
+    "general": 17.85,
+    "coding": 32.0,
+    "agentic": 18.83,
+    "reasoning": 28.0,
+    "math": 22.71,
+    "writing": 38.46,
+    "long_context": 25.42,
+    "factual": 26.56
+   },
+   "imputed": {
+    "general": true,
+    "coding": false,
+    "agentic": true,
+    "reasoning": false,
+    "math": true,
+    "writing": true,
+    "long_context": true,
+    "factual": true
+   }
+  },
+  {
+   "model": "GPT-4o (Nov)",
+   "provider": "OpenAI",
+   "size": "Large",
+   "ttft": 0.45,
+   "tps": 173.0,
+   "cv": 0.265,
+   "impact": {
+    "carbon": {
+     "expected": 0.44927,
+     "robust": 0.70267,
+     "cautious": 0.94114
+    },
+    "energy": {
+     "expected": 1.32138,
+     "robust": 2.06666,
+     "cautious": 2.76805
+    },
+    "water": {
+     "expected": 6.10196,
+     "robust": 9.54356,
+     "cautious": 12.78247
+    }
+   },
+   "quality": {
+    "general": 17.0,
+    "coding": 32.0,
+    "agentic": 16.5,
+    "reasoning": 28.5,
+    "math": 6.0,
+    "writing": 34.0,
+    "long_context": 0.0,
+    "factual": 41.0
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "GPT-4o mini",
+   "provider": "OpenAI",
+   "size": "Medium",
+   "ttft": 0.54,
+   "tps": 73.0,
+   "cv": 0.317,
+   "impact": {
+    "carbon": {
+     "expected": 0.52943,
+     "robust": 0.60867,
+     "cautious": 0.85612
+    },
+    "energy": {
+     "expected": 1.55713,
+     "robust": 1.7902,
+     "cautious": 2.51799
+    },
+    "water": {
+     "expected": 7.19062,
+     "robust": 8.26691,
+     "cautious": 11.62771
+    }
+   },
+   "quality": {
+    "general": 14.14,
+    "coding": 23.0,
+    "agentic": 13.71,
+    "reasoning": 23.5,
+    "math": 15.0,
+    "writing": 31.0,
+    "long_context": 19.25,
+    "factual": 24.33
+   },
+   "imputed": {
+    "general": true,
+    "coding": false,
+    "agentic": true,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": true,
+    "factual": true
+   }
+  },
+  {
+   "model": "GPT-5 (high)",
+   "provider": "OpenAI",
+   "size": "Large",
+   "ttft": 97.32,
+   "tps": 93.0,
+   "cv": 0.301,
+   "impact": {
+    "carbon": {
+     "expected": 7.38642,
+     "robust": 9.16033,
+     "cautious": 12.68991
+    },
+    "energy": {
+     "expected": 21.72475,
+     "robust": 26.94214,
+     "cautious": 37.32325
+    },
+    "water": {
+     "expected": 100.32179,
+     "robust": 124.41494,
+     "cautious": 172.35346
+    }
+   },
+   "quality": {
+    "general": 45.0,
+    "coding": 64.0,
+    "agentic": 59.0,
+    "reasoning": 56.0,
+    "math": 94.0,
+    "writing": 73.0,
+    "long_context": 76.0,
+    "factual": 29.5
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "GPT-5 (low)",
+   "provider": "OpenAI",
+   "size": "Large",
+   "ttft": 7.87,
+   "tps": 71.0,
+   "cv": 0.413,
+   "impact": {
+    "carbon": {
+     "expected": 1.70248,
+     "robust": 2.09635,
+     "cautious": 3.20692
+    },
+    "energy": {
+     "expected": 5.00728,
+     "robust": 6.16573,
+     "cautious": 9.43211
+    },
+    "water": {
+     "expected": 23.1229,
+     "robust": 28.47246,
+     "cautious": 43.55614
+    }
+   },
+   "quality": {
+    "general": 39.0,
+    "coding": 57.5,
+    "agentic": 55.5,
+    "reasoning": 49.5,
+    "math": 83.0,
+    "writing": 67.0,
+    "long_context": 59.0,
+    "factual": 30.5
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "GPT-5 (medium)",
+   "provider": "OpenAI",
+   "size": "Large",
+   "ttft": 46.22,
+   "tps": 77.0,
+   "cv": 0.294,
+   "impact": {
+    "carbon": {
+     "expected": 3.81426,
+     "robust": 4.52549,
+     "cautious": 6.22969
+    },
+    "energy": {
+     "expected": 11.2184,
+     "robust": 13.31027,
+     "cautious": 18.32261
+    },
+    "water": {
+     "expected": 51.80498,
+     "robust": 61.46491,
+     "cautious": 84.61119
+    }
+   },
+   "quality": {
+    "general": 42.0,
+    "coding": 55.5,
+    "agentic": 62.5,
+    "reasoning": 53.5,
+    "math": 92.0,
+    "writing": 71.0,
+    "long_context": 73.0,
+    "factual": 29.5
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "GPT-5 (minimal)",
+   "provider": "OpenAI",
+   "size": "Large",
+   "ttft": 0.83,
+   "tps": 71.0,
+   "cv": 0.222,
+   "impact": {
+    "carbon": {
+     "expected": 1.09085,
+     "robust": 1.19023,
+     "cautious": 1.52841
+    },
+    "energy": {
+     "expected": 3.20838,
+     "robust": 3.50068,
+     "cautious": 4.49534
+    },
+    "water": {
+     "expected": 14.81583,
+     "robust": 16.16563,
+     "cautious": 20.75882
+    }
+   },
+   "quality": {
+    "general": 24.0,
+    "coding": 47.5,
+    "agentic": 42.5,
+    "reasoning": 36.0,
+    "math": 32.0,
+    "writing": 46.0,
+    "long_context": 25.0,
+    "factual": 21.0
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "GPT-5 mini (high)",
+   "provider": "OpenAI",
+   "size": "Medium",
+   "ttft": 78.31,
+   "tps": 99.0,
+   "cv": 0.45,
+   "impact": {
+    "carbon": {
+     "expected": 3.60316,
+     "robust": 4.89539,
+     "cautious": 7.71634
+    },
+    "energy": {
+     "expected": 10.59752,
+     "robust": 14.3982,
+     "cautious": 22.69513
+    },
+    "water": {
+     "expected": 48.93784,
+     "robust": 66.48884,
+     "cautious": 104.80288
+    }
+   },
+   "quality": {
+    "general": 41.0,
+    "coding": 61.5,
+    "agentic": 50.5,
+    "reasoning": 51.5,
+    "math": 91.0,
+    "writing": 75.0,
+    "long_context": 68.0,
+    "factual": 35.0
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "GPT-5 mini (medium)",
+   "provider": "OpenAI",
+   "size": "Medium",
+   "ttft": 13.99,
+   "tps": 104.0,
+   "cv": 0.265,
+   "impact": {
+    "carbon": {
+     "expected": 0.99559,
+     "robust": 1.3853,
+     "cautious": 1.85564
+    },
+    "energy": {
+     "expected": 2.9282,
+     "robust": 4.07441,
+     "cautious": 5.45776
+    },
+    "water": {
+     "expected": 13.52201,
+     "robust": 18.81505,
+     "cautious": 25.20314
+    }
+   },
+   "quality": {
+    "general": 39.0,
+    "coding": 55.0,
+    "agentic": 50.0,
+    "reasoning": 47.5,
+    "math": 85.0,
+    "writing": 71.0,
+    "long_context": 66.0,
+    "factual": 40.0
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "GPT-5 mini (minimal)",
+   "provider": "OpenAI",
+   "size": "Medium",
+   "ttft": 0.7,
+   "tps": 113.0,
+   "cv": 0.271,
+   "impact": {
+    "carbon": {
+     "expected": 0.39378,
+     "robust": 0.53389,
+     "cautious": 0.7194
+    },
+    "energy": {
+     "expected": 1.15818,
+     "robust": 1.57027,
+     "cautious": 2.11588
+    },
+    "water": {
+     "expected": 5.34833,
+     "robust": 7.2513,
+     "cautious": 9.77081
+    }
+   },
+   "quality": {
+    "general": 21.0,
+    "coding": 45.5,
+    "agentic": 23.0,
+    "reasoning": 37.0,
+    "math": 47.0,
+    "writing": 46.0,
+    "long_context": 36.0,
+    "factual": 15.0
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "GPT-5 nano (high)",
+   "provider": "OpenAI",
+   "size": "Small",
+   "ttft": 89.61,
+   "tps": 150.0,
+   "cv": 0.366,
+   "impact": {
+    "carbon": {
+     "expected": 2.01676,
+     "robust": 2.4315,
+     "cautious": 3.57257
+    },
+    "energy": {
+     "expected": 5.93166,
+     "robust": 7.15147,
+     "cautious": 10.50755
+    },
+    "water": {
+     "expected": 27.39157,
+     "robust": 33.02447,
+     "cautious": 48.52238
+    }
+   },
+   "quality": {
+    "general": 27.0,
+    "coding": 58.0,
+    "agentic": 24.5,
+    "reasoning": 38.0,
+    "math": 84.0,
+    "writing": 68.0,
+    "long_context": 42.0,
+    "factual": 31.0
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "GPT-5 nano (minimal)",
+   "provider": "OpenAI",
+   "size": "Small",
+   "ttft": 0.7,
+   "tps": 151.0,
+   "cv": 0.147,
+   "impact": {
+    "carbon": {
+     "expected": 0.15344,
+     "robust": 0.1777,
+     "cautious": 0.21127
+    },
+    "energy": {
+     "expected": 0.45128,
+     "robust": 0.52265,
+     "cautious": 0.62138
+    },
+    "water": {
+     "expected": 2.08396,
+     "robust": 2.41351,
+     "cautious": 2.86942
+    }
+   },
+   "quality": {
+    "general": 14.0,
+    "coding": 38.0,
+    "agentic": 16.5,
+    "reasoning": 23.5,
+    "math": 27.0,
+    "writing": 33.0,
+    "long_context": 20.0,
+    "factual": 13.5
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  },
+  {
+   "model": "o4-mini (high)",
+   "provider": "OpenAI",
+   "size": "Medium",
+   "ttft": 17.9,
+   "tps": 185.0,
+   "cv": 0.587,
+   "impact": {
+    "carbon": {
+     "expected": 1.15656,
+     "robust": 1.76434,
+     "cautious": 3.09206
+    },
+    "energy": {
+     "expected": 3.40164,
+     "robust": 5.18925,
+     "cautious": 9.09431
+    },
+    "water": {
+     "expected": 15.70829,
+     "robust": 23.96321,
+     "cautious": 41.99621
+    }
+   },
+   "quality": {
+    "general": 33.0,
+    "coding": 66.5,
+    "agentic": 35.5,
+    "reasoning": 48.0,
+    "math": 91.0,
+    "writing": 69.0,
+    "long_context": 55.0,
+    "factual": 22.5
+   },
+   "imputed": {
+    "general": false,
+    "coding": false,
+    "agentic": false,
+    "reasoning": false,
+    "math": false,
+    "writing": false,
+    "long_context": false,
+    "factual": false
+   }
+  }
+ ],
+ "eco_labels": {
+  "general": {
+   "Kimi K2 Thinking": {
+    "label": "A",
+    "score": 100.0
+   },
+   "Claude 4.5 Sonnet": {
+    "label": "B",
+    "score": 82.2
+   },
+   "GPT-5 (medium)": {
+    "label": "C",
+    "score": 45.4
+   },
+   "GPT-5 mini (high)": {
+    "label": "D",
+    "score": 41.0
+   },
+   "GPT-5 (high)": {
+    "label": "E",
+    "score": 24.0
+   },
+   "Claude 4 Sonnet": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 (low)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 mini (medium)": {
+    "label": "below floor",
+    "score": null
+   },
+   "o3": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4.1 Opus": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4.5 Haiku": {
+    "label": "below floor",
+    "score": null
+   },
+   "Gemini 2.5 Pro Vertex": {
+    "label": "below floor",
+    "score": null
+   },
+   "Gemini 2.5 Pro (AI Studio)": {
+    "label": "below floor",
+    "score": null
+   },
+   "o3-pro": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4 Opus": {
+    "label": "below floor",
+    "score": null
+   },
+   "o4-mini (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Grok 3 mini Reasoning (high) Fast": {
+    "label": "below floor",
+    "score": null
+   },
+   "Grok 3 mini Reasoning (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "o1": {
+    "label": "below floor",
+    "score": null
+   },
+   "Gemini 2.5 Flash (Vertex)": {
+    "label": "below floor",
+    "score": null
+   },
+   "DeepSeek R1 (Azure)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 nano (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 nano (medium)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4.1": {
+    "label": "below floor",
+    "score": null
+   },
+   "Grok 3 Fast": {
+    "label": "below floor",
+    "score": null
+   },
+   "o3-mini (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 (minimal)": {
+    "label": "below floor",
+    "score": null
+   },
+   "o3-mini": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4.1 mini": {
+    "label": "below floor",
+    "score": null
+   },
+   "DeepSeek V3 (Azure)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 mini (minimal)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Mistral Medium 3": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o (Aug)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4 Turbo": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 4 Maverick": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o (May)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 405B Latency Optimized": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o (Nov)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 90B (Vision)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o mini": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.3 70B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 4 Scout": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 nano (minimal)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4.1 nano": {
+    "label": "below floor",
+    "score": null
+   },
+   "Mistral Large 2 (AWS)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 70B Standard": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 70B Latency Optimized": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 8B": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-3.5 Turbo": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3 70B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 11B (Vision)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 3B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3 8B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 1B": {
+    "label": "below floor",
+    "score": null
+   }
+  },
+  "coding": {
+   "Gemini 2.5 Pro (AI Studio)": {
+    "label": "A",
+    "score": 100.0
+   },
+   "Gemini 2.5 Pro Vertex": {
+    "label": "A",
+    "score": 84.5
+   },
+   "o3": {
+    "label": "B",
+    "score": 39.9
+   },
+   "o4-mini (high)": {
+    "label": "B",
+    "score": 38.6
+   },
+   "Kimi K2 Thinking": {
+    "label": "C",
+    "score": 38.0
+   },
+   "GPT-5 mini (high)": {
+    "label": "D",
+    "score": 12.9
+   },
+   "GPT-5 (high)": {
+    "label": "D",
+    "score": 7.2
+   },
+   "o3-pro": {
+    "label": "E",
+    "score": 5.5
+   },
+   "DeepSeek R1 (Azure)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4.5 Sonnet": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 nano (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 (low)": {
+    "label": "below floor",
+    "score": null
+   },
+   "o3-mini (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "o3-mini": {
+    "label": "below floor",
+    "score": null
+   },
+   "Grok 3 mini Reasoning (high) Fast": {
+    "label": "below floor",
+    "score": null
+   },
+   "Grok 3 mini Reasoning (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 (medium)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 nano (medium)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 mini (medium)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Gemini 2.5 Flash (Vertex)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4 Sonnet": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4.1 Opus": {
+    "label": "below floor",
+    "score": null
+   },
+   "o1": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4 Opus": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4.5 Haiku": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 (minimal)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 mini (minimal)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4.1 mini": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4.1": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4": {
+    "label": "below floor",
+    "score": null
+   },
+   "Grok 3 Fast": {
+    "label": "below floor",
+    "score": null
+   },
+   "DeepSeek V3 (Azure)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 nano (minimal)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 4 Maverick": {
+    "label": "below floor",
+    "score": null
+   },
+   "Mistral Medium 3": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o (Aug)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o (May)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o (Nov)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4 Turbo": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 405B Latency Optimized": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4.1 nano": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.3 70B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Mistral Large 2 (AWS)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 70B Standard": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 70B Latency Optimized": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 4 Scout": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o mini": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 90B (Vision)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3 70B": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-3.5 Turbo": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 8B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3 8B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 11B (Vision)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 3B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 1B": {
+    "label": "below floor",
+    "score": null
+   }
+  },
+  "agentic": {
+   "o3": {
+    "label": "A",
+    "score": 100.0
+   },
+   "Kimi K2 Thinking": {
+    "label": "B",
+    "score": 96.4
+   },
+   "Claude 4.5 Sonnet": {
+    "label": "C",
+    "score": 69.4
+   },
+   "GPT-5 (medium)": {
+    "label": "D",
+    "score": 36.6
+   },
+   "GPT-5 (high)": {
+    "label": "E",
+    "score": 17.1
+   },
+   "GPT-5 (low)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Grok 3 mini Reasoning (high) Fast": {
+    "label": "below floor",
+    "score": null
+   },
+   "Grok 3 mini Reasoning (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4.1 Opus": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4 Opus": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 mini (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 mini (medium)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4 Sonnet": {
+    "label": "below floor",
+    "score": null
+   },
+   "o3-pro": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 (minimal)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4.5 Haiku": {
+    "label": "below floor",
+    "score": null
+   },
+   "Gemini 2.5 Pro Vertex": {
+    "label": "below floor",
+    "score": null
+   },
+   "Gemini 2.5 Pro (AI Studio)": {
+    "label": "below floor",
+    "score": null
+   },
+   "o1": {
+    "label": "below floor",
+    "score": null
+   },
+   "o4-mini (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "DeepSeek V3 (Azure)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4.1": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4.1 mini": {
+    "label": "below floor",
+    "score": null
+   },
+   "Grok 3 Fast": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4": {
+    "label": "below floor",
+    "score": null
+   },
+   "DeepSeek R1 (Azure)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 nano (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 nano (medium)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Gemini 2.5 Flash (Vertex)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 mini (minimal)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4 Turbo": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o (May)": {
+    "label": "below floor",
+    "score": null
+   },
+   "o3-mini (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o (Aug)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Mistral Large 2 (AWS)": {
+    "label": "below floor",
+    "score": null
+   },
+   "o3-mini": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 90B (Vision)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o (Nov)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 nano (minimal)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.3 70B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Mistral Medium 3": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o mini": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 405B Latency Optimized": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 4 Maverick": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 3B": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4.1 nano": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 70B Standard": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 70B Latency Optimized": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 8B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 4 Scout": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 11B (Vision)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-3.5 Turbo": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3 70B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3 8B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 1B": {
+    "label": "below floor",
+    "score": null
+   }
+  },
+  "reasoning": {
+   "Gemini 2.5 Pro (AI Studio)": {
+    "label": "A",
+    "score": 100.0
+   },
+   "Gemini 2.5 Pro Vertex": {
+    "label": "A",
+    "score": 84.5
+   },
+   "o3": {
+    "label": "B",
+    "score": 39.0
+   },
+   "Kimi K2 Thinking": {
+    "label": "C",
+    "score": 36.8
+   },
+   "GPT-5 (medium)": {
+    "label": "C",
+    "score": 14.0
+   },
+   "GPT-5 mini (high)": {
+    "label": "D",
+    "score": 12.5
+   },
+   "GPT-5 (high)": {
+    "label": "E",
+    "score": 7.2
+   },
+   "Claude 4.5 Sonnet": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 (low)": {
+    "label": "below floor",
+    "score": null
+   },
+   "o3-pro": {
+    "label": "below floor",
+    "score": null
+   },
+   "DeepSeek R1 (Azure)": {
+    "label": "below floor",
+    "score": null
+   },
+   "o4-mini (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 mini (medium)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4.1 Opus": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4 Opus": {
+    "label": "below floor",
+    "score": null
+   },
+   "Grok 3 mini Reasoning (high) Fast": {
+    "label": "below floor",
+    "score": null
+   },
+   "Grok 3 mini Reasoning (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Gemini 2.5 Flash (Vertex)": {
+    "label": "below floor",
+    "score": null
+   },
+   "o3-mini (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4 Sonnet": {
+    "label": "below floor",
+    "score": null
+   },
+   "o3-mini": {
+    "label": "below floor",
+    "score": null
+   },
+   "o1": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4.5 Haiku": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 nano (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 nano (medium)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Grok 3 Fast": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 mini (minimal)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 4 Maverick": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4.1": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 (minimal)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4.1 mini": {
+    "label": "below floor",
+    "score": null
+   },
+   "DeepSeek V3 (Azure)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 4 Scout": {
+    "label": "below floor",
+    "score": null
+   },
+   "Mistral Medium 3": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o (Nov)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 405B Latency Optimized": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o (May)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4 Turbo": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o (Aug)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4.1 nano": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.3 70B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Mistral Large 2 (AWS)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 90B (Vision)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o mini": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 nano (minimal)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 70B Standard": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 70B Latency Optimized": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3 70B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3 8B": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-3.5 Turbo": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 8B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 3B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 11B (Vision)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 1B": {
+    "label": "below floor",
+    "score": null
+   }
+  },
+  "math": {
+   "Gemini 2.5 Pro (AI Studio)": {
+    "label": "A",
+    "score": 100.0
+   },
+   "Gemini 2.5 Pro Vertex": {
+    "label": "A",
+    "score": 84.5
+   },
+   "o3": {
+    "label": "B",
+    "score": 40.6
+   },
+   "Kimi K2 Thinking": {
+    "label": "B",
+    "score": 40.0
+   },
+   "o4-mini (high)": {
+    "label": "C",
+    "score": 37.3
+   },
+   "Claude 4.5 Sonnet": {
+    "label": "C",
+    "score": 29.0
+   },
+   "GPT-5 (medium)": {
+    "label": "D",
+    "score": 14.7
+   },
+   "GPT-5 mini (high)": {
+    "label": "D",
+    "score": 13.4
+   },
+   "GPT-5 (high)": {
+    "label": "E",
+    "score": 7.4
+   },
+   "Grok 3 mini Reasoning (high) Fast": {
+    "label": "below floor",
+    "score": null
+   },
+   "Grok 3 mini Reasoning (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 mini (medium)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4.5 Haiku": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 nano (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 (low)": {
+    "label": "below floor",
+    "score": null
+   },
+   "o3-pro": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4.1 Opus": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 nano (medium)": {
+    "label": "below floor",
+    "score": null
+   },
+   "DeepSeek R1 (Azure)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4 Sonnet": {
+    "label": "below floor",
+    "score": null
+   },
+   "Gemini 2.5 Flash (Vertex)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4 Opus": {
+    "label": "below floor",
+    "score": null
+   },
+   "o1": {
+    "label": "below floor",
+    "score": null
+   },
+   "o3-mini (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "o3-mini": {
+    "label": "below floor",
+    "score": null
+   },
+   "Grok 3 Fast": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 mini (minimal)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4.1 mini": {
+    "label": "below floor",
+    "score": null
+   },
+   "DeepSeek V3 (Azure)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4.1": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 (minimal)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Mistral Medium 3": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 nano (minimal)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4.1 nano": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o (Aug)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o (May)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 4 Maverick": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4 Turbo": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o mini": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 4 Scout": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 90B (Vision)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.3 70B": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o (Nov)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 70B Standard": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 70B Latency Optimized": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 8B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 405B Latency Optimized": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 3B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 11B (Vision)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3 8B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3 70B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 1B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Mistral Large 2 (AWS)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-3.5 Turbo": {
+    "label": "below floor",
+    "score": null
+   }
+  },
+  "writing": {
+   "GPT-5 mini (medium)": {
+    "label": "A",
+    "score": 100.0
+   },
+   "o3": {
+    "label": "A",
+    "score": 88.5
+   },
+   "Kimi K2 Thinking": {
+    "label": "B",
+    "score": 85.6
+   },
+   "o4-mini (high)": {
+    "label": "B",
+    "score": 76.3
+   },
+   "GPT-5 nano (high)": {
+    "label": "C",
+    "score": 54.6
+   },
+   "o1": {
+    "label": "C",
+    "score": 44.9
+   },
+   "GPT-5 (medium)": {
+    "label": "D",
+    "score": 30.6
+   },
+   "GPT-5 mini (high)": {
+    "label": "D",
+    "score": 29.9
+   },
+   "GPT-5 (high)": {
+    "label": "E",
+    "score": 15.5
+   },
+   "o3-mini (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 (low)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 nano (medium)": {
+    "label": "below floor",
+    "score": null
+   },
+   "o3-pro": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4.5 Sonnet": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4 Sonnet": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4.1 Opus": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4 Opus": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4.5 Haiku": {
+    "label": "below floor",
+    "score": null
+   },
+   "o3-mini": {
+    "label": "below floor",
+    "score": null
+   },
+   "Gemini 2.5 Flash (Vertex)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Gemini 2.5 Pro Vertex": {
+    "label": "below floor",
+    "score": null
+   },
+   "Gemini 2.5 Pro (AI Studio)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4": {
+    "label": "below floor",
+    "score": null
+   },
+   "Grok 3 Fast": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.3 70B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Grok 3 mini Reasoning (high) Fast": {
+    "label": "below floor",
+    "score": null
+   },
+   "Grok 3 mini Reasoning (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 (minimal)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 mini (minimal)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 4 Maverick": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4.1": {
+    "label": "below floor",
+    "score": null
+   },
+   "DeepSeek V3 (Azure)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 4 Scout": {
+    "label": "below floor",
+    "score": null
+   },
+   "DeepSeek R1 (Azure)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 405B Latency Optimized": {
+    "label": "below floor",
+    "score": null
+   },
+   "Mistral Medium 3": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o (May)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4.1 mini": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4 Turbo": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3 70B": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o (Aug)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 70B Standard": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 70B Latency Optimized": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o (Nov)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 90B (Vision)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 nano (minimal)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Mistral Large 2 (AWS)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4.1 nano": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o mini": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 11B (Vision)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 8B": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-3.5 Turbo": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 3B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3 8B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 1B": {
+    "label": "below floor",
+    "score": null
+   }
+  },
+  "long_context": {
+   "o3": {
+    "label": "A",
+    "score": 100.0
+   },
+   "Claude 4.5 Haiku": {
+    "label": "B",
+    "score": 89.2
+   },
+   "GPT-5 (medium)": {
+    "label": "C",
+    "score": 36.6
+   },
+   "GPT-5 (high)": {
+    "label": "D",
+    "score": 18.8
+   },
+   "GPT-5 mini (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Gemini 2.5 Pro Vertex": {
+    "label": "below floor",
+    "score": null
+   },
+   "Kimi K2 Thinking": {
+    "label": "below floor",
+    "score": null
+   },
+   "Gemini 2.5 Pro (AI Studio)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4.1 Opus": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4.5 Sonnet": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 mini (medium)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4 Sonnet": {
+    "label": "below floor",
+    "score": null
+   },
+   "Gemini 2.5 Flash (Vertex)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4.1": {
+    "label": "below floor",
+    "score": null
+   },
+   "o3-pro": {
+    "label": "below floor",
+    "score": null
+   },
+   "o1": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 (low)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Grok 3 Fast": {
+    "label": "below floor",
+    "score": null
+   },
+   "DeepSeek R1 (Azure)": {
+    "label": "below floor",
+    "score": null
+   },
+   "o4-mini (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Grok 3 mini Reasoning (high) Fast": {
+    "label": "below floor",
+    "score": null
+   },
+   "Grok 3 mini Reasoning (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 4 Maverick": {
+    "label": "below floor",
+    "score": null
+   },
+   "o3-mini": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4.1 mini": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 nano (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "DeepSeek V3 (Azure)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 nano (medium)": {
+    "label": "below floor",
+    "score": null
+   },
+   "o3-mini (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 mini (minimal)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o (Aug)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4 Opus": {
+    "label": "below floor",
+    "score": null
+   },
+   "Mistral Medium 3": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 4 Scout": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4 Turbo": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o (May)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 (minimal)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 405B Latency Optimized": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 nano (minimal)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o mini": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 90B (Vision)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4.1 nano": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 8B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.3 70B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 11B (Vision)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 70B Standard": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 70B Latency Optimized": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-3.5 Turbo": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 1B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 3B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Mistral Large 2 (AWS)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3 8B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3 70B": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o (Nov)": {
+    "label": "below floor",
+    "score": null
+   }
+  },
+  "factual": {
+   "Grok 3 mini Reasoning (high) Fast": {
+    "label": "A",
+    "score": 100.0
+   },
+   "Grok 3 mini Reasoning (high)": {
+    "label": "B",
+    "score": 92.3
+   },
+   "Claude 4.5 Haiku": {
+    "label": "C",
+    "score": 82.4
+   },
+   "Claude 4 Sonnet": {
+    "label": "D",
+    "score": 69.8
+   },
+   "Claude 4.5 Sonnet": {
+    "label": "E",
+    "score": 63.2
+   },
+   "GPT-4o (Nov)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4 Opus": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 mini (medium)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Claude 4.1 Opus": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 405B Latency Optimized": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 mini (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 nano (medium)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 8B": {
+    "label": "below floor",
+    "score": null
+   },
+   "o1": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o (Aug)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 nano (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "o3-pro": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 (low)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 (medium)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Kimi K2 Thinking": {
+    "label": "below floor",
+    "score": null
+   },
+   "Mistral Medium 3": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4": {
+    "label": "below floor",
+    "score": null
+   },
+   "Gemini 2.5 Flash (Vertex)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4 Turbo": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o (May)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Gemini 2.5 Pro Vertex": {
+    "label": "below floor",
+    "score": null
+   },
+   "Gemini 2.5 Pro (AI Studio)": {
+    "label": "below floor",
+    "score": null
+   },
+   "o3": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 90B (Vision)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4o mini": {
+    "label": "below floor",
+    "score": null
+   },
+   "DeepSeek R1 (Azure)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 3B": {
+    "label": "below floor",
+    "score": null
+   },
+   "DeepSeek V3 (Azure)": {
+    "label": "below floor",
+    "score": null
+   },
+   "o4-mini (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Mistral Large 2 (AWS)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 70B Standard": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.1 70B Latency Optimized": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4.1": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-3.5 Turbo": {
+    "label": "below floor",
+    "score": null
+   },
+   "o3-mini": {
+    "label": "below floor",
+    "score": null
+   },
+   "Grok 3 Fast": {
+    "label": "below floor",
+    "score": null
+   },
+   "o3-mini (high)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 (minimal)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 1B": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 4 Maverick": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 4 Scout": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4.1 mini": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.3 70B": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-4.1 nano": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3 70B": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 mini (minimal)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3.2 11B (Vision)": {
+    "label": "below floor",
+    "score": null
+   },
+   "GPT-5 nano (minimal)": {
+    "label": "below floor",
+    "score": null
+   },
+   "Llama 3 8B": {
+    "label": "below floor",
+    "score": null
+   }
+  }
+ },
+ "backtest": {
+  "summary": [
+   {
+    "policy": "best",
+    "label": "Best model per task (baseline)",
+    "impact_per_query": 2.411461155093288,
+    "baseline_per_query": 2.411461155093288,
+    "savings_pct": 0.0,
+    "worst_week_savings_pct": 0.0,
+    "quality_vs_best_pct": 100.0,
+    "below_floor_pct": 0.0,
+    "above_prediction_pct": 57.692307692307686,
+    "switches_per_task": 3.75,
+    "decisions": 208
+   },
+   {
+    "policy": "flagship",
+    "label": "One flagship for everything",
+    "impact_per_query": 2.0011570214221015,
+    "baseline_per_query": 2.4110097461914552,
+    "savings_pct": 16.999214765381044,
+    "worst_week_savings_pct": -45.475160687091744,
+    "quality_vs_best_pct": 93.27506338793245,
+    "below_floor_pct": 23.18840579710145,
+    "above_prediction_pct": 68.11594202898551,
+    "switches_per_task": 8.125,
+    "decisions": 207
+   },
+   {
+    "policy": "static",
+    "label": "RightSize, chosen once",
+    "impact_per_query": 1.23132741377661,
+    "baseline_per_query": 2.411461155093288,
+    "savings_pct": 48.93853416730756,
+    "worst_week_savings_pct": 29.36787334235286,
+    "quality_vs_best_pct": 92.7422371565664,
+    "below_floor_pct": 18.269230769230766,
+    "above_prediction_pct": 40.38461538461539,
+    "switches_per_task": 2.0,
+    "decisions": 208
+   },
+   {
+    "policy": "rightsize",
+    "label": "RightSize, weekly (latest value)",
+    "impact_per_query": 0.9772316935370902,
+    "baseline_per_query": 2.411461155093288,
+    "savings_pct": 59.47553658606266,
+    "worst_week_savings_pct": 39.23221360139988,
+    "quality_vs_best_pct": 94.74944428867619,
+    "below_floor_pct": 0.0,
+    "above_prediction_pct": 54.32692307692307,
+    "switches_per_task": 7.375,
+    "decisions": 208
+   },
+   {
+    "policy": "rightsize_robust",
+    "label": "RightSize, weekly (DriftGuard P90)",
+    "impact_per_query": 0.9808364881167415,
+    "baseline_per_query": 2.411461155093288,
+    "savings_pct": 59.32605067906236,
+    "worst_week_savings_pct": 40.81664031449698,
+    "quality_vs_best_pct": 94.72222118481213,
+    "below_floor_pct": 0.0,
+    "above_prediction_pct": 14.423076923076922,
+    "switches_per_task": 6.75,
+    "decisions": 208
+   },
+   {
+    "policy": "rightsize_cautious",
+    "label": "RightSize, weekly (cautious)",
+    "impact_per_query": 0.9904429677580681,
+    "baseline_per_query": 2.411461155093288,
+    "savings_pct": 58.92768309097012,
+    "worst_week_savings_pct": 39.23221360139988,
+    "quality_vs_best_pct": 94.66914457543119,
+    "below_floor_pct": 0.0,
+    "above_prediction_pct": 3.8461538461538463,
+    "switches_per_task": 7.5,
+    "decisions": 208
+   },
+   {
+    "policy": "oracle",
+    "label": "Hindsight oracle (upper bound)",
+    "impact_per_query": 0.965412527108226,
+    "baseline_per_query": 2.411461155093288,
+    "savings_pct": 59.96566127266194,
+    "worst_week_savings_pct": 40.916057381187656,
+    "quality_vs_best_pct": 94.59326448428051,
+    "below_floor_pct": 0.0,
+    "above_prediction_pct": 45.19230769230769,
+    "switches_per_task": 7.25,
+    "decisions": 208
+   }
+  ],
+  "weekly": {
+   "best": [
+    {
+     "date": "2025-10-22",
+     "savings": 0.0
+    },
+    {
+     "date": "2025-10-29",
+     "savings": 0.0
+    },
+    {
+     "date": "2025-11-05",
+     "savings": 0.0
+    },
+    {
+     "date": "2025-11-12",
+     "savings": 0.0
+    },
+    {
+     "date": "2025-11-19",
+     "savings": 0.0
+    },
+    {
+     "date": "2025-11-26",
+     "savings": 0.0
+    },
+    {
+     "date": "2025-12-03",
+     "savings": 0.0
+    },
+    {
+     "date": "2025-12-10",
+     "savings": 0.0
+    },
+    {
+     "date": "2025-12-17",
+     "savings": 0.0
+    },
+    {
+     "date": "2025-12-24",
+     "savings": 0.0
+    },
+    {
+     "date": "2025-12-31",
+     "savings": 0.0
+    },
+    {
+     "date": "2026-01-07",
+     "savings": 0.0
+    },
+    {
+     "date": "2026-01-14",
+     "savings": 0.0
+    },
+    {
+     "date": "2026-01-21",
+     "savings": 0.0
+    },
+    {
+     "date": "2026-01-28",
+     "savings": 0.0
+    },
+    {
+     "date": "2026-02-04",
+     "savings": 0.0
+    },
+    {
+     "date": "2026-02-11",
+     "savings": 0.0
+    },
+    {
+     "date": "2026-02-18",
+     "savings": 0.0
+    },
+    {
+     "date": "2026-02-25",
+     "savings": 0.0
+    },
+    {
+     "date": "2026-03-04",
+     "savings": 0.0
+    },
+    {
+     "date": "2026-03-11",
+     "savings": 0.0
+    },
+    {
+     "date": "2026-03-18",
+     "savings": 0.0
+    },
+    {
+     "date": "2026-03-25",
+     "savings": 0.0
+    },
+    {
+     "date": "2026-04-01",
+     "savings": 0.0
+    },
+    {
+     "date": "2026-04-08",
+     "savings": 0.0
+    },
+    {
+     "date": "2026-04-15",
+     "savings": 0.0
+    },
+    {
+     "date": "2026-04-22",
+     "savings": 0.0
+    },
+    {
+     "date": "2026-04-29",
+     "savings": 0.0
+    },
+    {
+     "date": "2026-05-06",
+     "savings": 0.0
+    }
+   ],
+   "flagship": [
+    {
+     "date": "2025-10-22",
+     "savings": 0.0
+    },
+    {
+     "date": "2025-10-29",
+     "savings": -0.3898
+    },
+    {
+     "date": "2025-11-05",
+     "savings": 0.5254
+    },
+    {
+     "date": "2025-11-12",
+     "savings": -0.3736
+    },
+    {
+     "date": "2025-11-19",
+     "savings": -0.4283
+    },
+    {
+     "date": "2025-12-03",
+     "savings": 0.4211
+    },
+    {
+     "date": "2025-12-10",
+     "savings": -0.4548
+    },
+    {
+     "date": "2025-12-17",
+     "savings": 0.1846
+    },
+    {
+     "date": "2025-12-24",
+     "savings": -0.1154
+    },
+    {
+     "date": "2025-12-31",
+     "savings": -0.0523
+    },
+    {
+     "date": "2026-01-07",
+     "savings": 0.4758
+    },
+    {
+     "date": "2026-01-14",
+     "savings": 0.5285
+    },
+    {
+     "date": "2026-01-21",
+     "savings": 0.5489
+    },
+    {
+     "date": "2026-01-28",
+     "savings": 0.6504
+    },
+    {
+     "date": "2026-02-04",
+     "savings": 0.4594
+    },
+    {
+     "date": "2026-02-11",
+     "savings": 0.6914
+    },
+    {
+     "date": "2026-02-18",
+     "savings": 0.6304
+    },
+    {
+     "date": "2026-02-25",
+     "savings": 0.506
+    },
+    {
+     "date": "2026-03-04",
+     "savings": 0.2689
+    },
+    {
+     "date": "2026-03-11",
+     "savings": 0.0788
+    },
+    {
+     "date": "2026-03-18",
+     "savings": 0.0571
+    },
+    {
+     "date": "2026-03-25",
+     "savings": 0.0947
+    },
+    {
+     "date": "2026-04-01",
+     "savings": 0.0409
+    },
+    {
+     "date": "2026-04-08",
+     "savings": -0.0301
+    },
+    {
+     "date": "2026-04-15",
+     "savings": -0.0572
+    },
+    {
+     "date": "2026-04-22",
+     "savings": -0.0261
+    },
+    {
+     "date": "2026-04-29",
+     "savings": 0.0595
+    },
+    {
+     "date": "2026-05-06",
+     "savings": 0.0406
+    }
+   ],
+   "oracle": [
+    {
+     "date": "2025-10-22",
+     "savings": 0.7255
+    },
+    {
+     "date": "2025-10-29",
+     "savings": 0.608
+    },
+    {
+     "date": "2025-11-05",
+     "savings": 0.6145
+    },
+    {
+     "date": "2025-11-12",
+     "savings": 0.5891
+    },
+    {
+     "date": "2025-11-19",
+     "savings": 0.7734
+    },
+    {
+     "date": "2025-11-26",
+     "savings": 0.616
+    },
+    {
+     "date": "2025-12-03",
+     "savings": 0.7202
+    },
+    {
+     "date": "2025-12-10",
+     "savings": 0.6866
+    },
+    {
+     "date": "2025-12-17",
+     "savings": 0.6447
+    },
+    {
+     "date": "2025-12-24",
+     "savings": 0.572
+    },
+    {
+     "date": "2025-12-31",
+     "savings": 0.601
+    },
+    {
+     "date": "2026-01-07",
+     "savings": 0.5052
+    },
+    {
+     "date": "2026-01-14",
+     "savings": 0.6168
+    },
+    {
+     "date": "2026-01-21",
+     "savings": 0.6355
+    },
+    {
+     "date": "2026-01-28",
+     "savings": 0.5981
+    },
+    {
+     "date": "2026-02-04",
+     "savings": 0.5194
+    },
+    {
+     "date": "2026-02-11",
+     "savings": 0.5966
+    },
+    {
+     "date": "2026-02-18",
+     "savings": 0.4997
+    },
+    {
+     "date": "2026-02-25",
+     "savings": 0.4092
+    },
+    {
+     "date": "2026-03-04",
+     "savings": 0.5932
+    },
+    {
+     "date": "2026-03-11",
+     "savings": 0.5615
+    },
+    {
+     "date": "2026-03-18",
+     "savings": 0.5683
+    },
+    {
+     "date": "2026-03-25",
+     "savings": 0.5709
+    },
+    {
+     "date": "2026-04-01",
+     "savings": 0.6191
+    },
+    {
+     "date": "2026-04-08",
+     "savings": 0.5707
+    },
+    {
+     "date": "2026-04-15",
+     "savings": 0.5492
+    },
+    {
+     "date": "2026-04-22",
+     "savings": 0.5474
+    },
+    {
+     "date": "2026-04-29",
+     "savings": 0.5756
+    },
+    {
+     "date": "2026-05-06",
+     "savings": 0.6104
+    }
+   ],
+   "rightsize": [
+    {
+     "date": "2025-10-22",
+     "savings": 0.7255
+    },
+    {
+     "date": "2025-10-29",
+     "savings": 0.6038
+    },
+    {
+     "date": "2025-11-05",
+     "savings": 0.6145
+    },
+    {
+     "date": "2025-11-12",
+     "savings": 0.5873
+    },
+    {
+     "date": "2025-11-19",
+     "savings": 0.7725
+    },
+    {
+     "date": "2025-11-26",
+     "savings": 0.5484
+    },
+    {
+     "date": "2025-12-03",
+     "savings": 0.7202
+    },
+    {
+     "date": "2025-12-10",
+     "savings": 0.6866
+    },
+    {
+     "date": "2025-12-17",
+     "savings": 0.6447
+    },
+    {
+     "date": "2025-12-24",
+     "savings": 0.572
+    },
+    {
+     "date": "2025-12-31",
+     "savings": 0.601
+    },
+    {
+     "date": "2026-01-07",
+     "savings": 0.5052
+    },
+    {
+     "date": "2026-01-14",
+     "savings": 0.6156
+    },
+    {
+     "date": "2026-01-21",
+     "savings": 0.6355
+    },
+    {
+     "date": "2026-01-28",
+     "savings": 0.5965
+    },
+    {
+     "date": "2026-02-04",
+     "savings": 0.515
+    },
+    {
+     "date": "2026-02-11",
+     "savings": 0.5951
+    },
+    {
+     "date": "2026-02-18",
+     "savings": 0.4968
+    },
+    {
+     "date": "2026-02-25",
+     "savings": 0.3923
+    },
+    {
+     "date": "2026-03-04",
+     "savings": 0.5924
+    },
+    {
+     "date": "2026-03-11",
+     "savings": 0.5584
+    },
+    {
+     "date": "2026-03-18",
+     "savings": 0.5152
+    },
+    {
+     "date": "2026-03-25",
+     "savings": 0.5613
+    },
+    {
+     "date": "2026-04-01",
+     "savings": 0.6191
+    },
+    {
+     "date": "2026-04-08",
+     "savings": 0.5707
+    },
+    {
+     "date": "2026-04-15",
+     "savings": 0.5242
+    },
+    {
+     "date": "2026-04-22",
+     "savings": 0.5238
+    },
+    {
+     "date": "2026-04-29",
+     "savings": 0.5756
+    },
+    {
+     "date": "2026-05-06",
+     "savings": 0.6099
+    }
+   ],
+   "rightsize_cautious": [
+    {
+     "date": "2025-10-22",
+     "savings": 0.7255
+    },
+    {
+     "date": "2025-10-29",
+     "savings": 0.6038
+    },
+    {
+     "date": "2025-11-05",
+     "savings": 0.6113
+    },
+    {
+     "date": "2025-11-12",
+     "savings": 0.5873
+    },
+    {
+     "date": "2025-11-19",
+     "savings": 0.7725
+    },
+    {
+     "date": "2025-11-26",
+     "savings": 0.5477
+    },
+    {
+     "date": "2025-12-03",
+     "savings": 0.7202
+    },
+    {
+     "date": "2025-12-10",
+     "savings": 0.6866
+    },
+    {
+     "date": "2025-12-17",
+     "savings": 0.6447
+    },
+    {
+     "date": "2025-12-24",
+     "savings": 0.572
+    },
+    {
+     "date": "2025-12-31",
+     "savings": 0.601
+    },
+    {
+     "date": "2026-01-07",
+     "savings": 0.5052
+    },
+    {
+     "date": "2026-01-14",
+     "savings": 0.6156
+    },
+    {
+     "date": "2026-01-21",
+     "savings": 0.6355
+    },
+    {
+     "date": "2026-01-28",
+     "savings": 0.5965
+    },
+    {
+     "date": "2026-02-04",
+     "savings": 0.5194
+    },
+    {
+     "date": "2026-02-11",
+     "savings": 0.5951
+    },
+    {
+     "date": "2026-02-18",
+     "savings": 0.4997
+    },
+    {
+     "date": "2026-02-25",
+     "savings": 0.3923
+    },
+    {
+     "date": "2026-03-04",
+     "savings": 0.5918
+    },
+    {
+     "date": "2026-03-11",
+     "savings": 0.5587
+    },
+    {
+     "date": "2026-03-18",
+     "savings": 0.5045
+    },
+    {
+     "date": "2026-03-25",
+     "savings": 0.5612
+    },
+    {
+     "date": "2026-04-01",
+     "savings": 0.5419
+    },
+    {
+     "date": "2026-04-08",
+     "savings": 0.5372
+    },
+    {
+     "date": "2026-04-15",
+     "savings": 0.5036
+    },
+    {
+     "date": "2026-04-22",
+     "savings": 0.5377
+    },
+    {
+     "date": "2026-04-29",
+     "savings": 0.5388
+    },
+    {
+     "date": "2026-05-06",
+     "savings": 0.5897
+    }
+   ],
+   "rightsize_robust": [
+    {
+     "date": "2025-10-22",
+     "savings": 0.7255
+    },
+    {
+     "date": "2025-10-29",
+     "savings": 0.6038
+    },
+    {
+     "date": "2025-11-05",
+     "savings": 0.6113
+    },
+    {
+     "date": "2025-11-12",
+     "savings": 0.5873
+    },
+    {
+     "date": "2025-11-19",
+     "savings": 0.7725
+    },
+    {
+     "date": "2025-11-26",
+     "savings": 0.5484
+    },
+    {
+     "date": "2025-12-03",
+     "savings": 0.7202
+    },
+    {
+     "date": "2025-12-10",
+     "savings": 0.6866
+    },
+    {
+     "date": "2025-12-17",
+     "savings": 0.6275
+    },
+    {
+     "date": "2025-12-24",
+     "savings": 0.572
+    },
+    {
+     "date": "2025-12-31",
+     "savings": 0.601
+    },
+    {
+     "date": "2026-01-07",
+     "savings": 0.5052
+    },
+    {
+     "date": "2026-01-14",
+     "savings": 0.6168
+    },
+    {
+     "date": "2026-01-21",
+     "savings": 0.6355
+    },
+    {
+     "date": "2026-01-28",
+     "savings": 0.5965
+    },
+    {
+     "date": "2026-02-04",
+     "savings": 0.5194
+    },
+    {
+     "date": "2026-02-11",
+     "savings": 0.5965
+    },
+    {
+     "date": "2026-02-18",
+     "savings": 0.4997
+    },
+    {
+     "date": "2026-02-25",
+     "savings": 0.4082
+    },
+    {
+     "date": "2026-03-04",
+     "savings": 0.5924
+    },
+    {
+     "date": "2026-03-11",
+     "savings": 0.5615
+    },
+    {
+     "date": "2026-03-18",
+     "savings": 0.5041
+    },
+    {
+     "date": "2026-03-25",
+     "savings": 0.5514
+    },
+    {
+     "date": "2026-04-01",
+     "savings": 0.5812
+    },
+    {
+     "date": "2026-04-08",
+     "savings": 0.5704
+    },
+    {
+     "date": "2026-04-15",
+     "savings": 0.5242
+    },
+    {
+     "date": "2026-04-22",
+     "savings": 0.5377
+    },
+    {
+     "date": "2026-04-29",
+     "savings": 0.5639
+    },
+    {
+     "date": "2026-05-06",
+     "savings": 0.6099
+    }
+   ],
+   "static": [
+    {
+     "date": "2025-10-22",
+     "savings": 0.7255
+    },
+    {
+     "date": "2025-10-29",
+     "savings": 0.4318
+    },
+    {
+     "date": "2025-11-05",
+     "savings": 0.5657
+    },
+    {
+     "date": "2025-11-12",
+     "savings": 0.4166
+    },
+    {
+     "date": "2025-11-19",
+     "savings": 0.6566
+    },
+    {
+     "date": "2025-11-26",
+     "savings": 0.6017
+    },
+    {
+     "date": "2025-12-03",
+     "savings": 0.5699
+    },
+    {
+     "date": "2025-12-10",
+     "savings": 0.4945
+    },
+    {
+     "date": "2025-12-17",
+     "savings": 0.6033
+    },
+    {
+     "date": "2025-12-24",
+     "savings": 0.5015
+    },
+    {
+     "date": "2025-12-31",
+     "savings": 0.5455
+    },
+    {
+     "date": "2026-01-07",
+     "savings": 0.5512
+    },
+    {
+     "date": "2026-01-14",
+     "savings": 0.6004
+    },
+    {
+     "date": "2026-01-21",
+     "savings": 0.6173
+    },
+    {
+     "date": "2026-01-28",
+     "savings": 0.58
+    },
+    {
+     "date": "2026-02-04",
+     "savings": 0.5472
+    },
+    {
+     "date": "2026-02-11",
+     "savings": 0.4672
+    },
+    {
+     "date": "2026-02-18",
+     "savings": 0.4011
+    },
+    {
+     "date": "2026-02-25",
+     "savings": 0.3456
+    },
+    {
+     "date": "2026-03-04",
+     "savings": 0.3654
+    },
+    {
+     "date": "2026-03-11",
+     "savings": 0.2937
+    },
+    {
+     "date": "2026-03-18",
+     "savings": 0.3329
+    },
+    {
+     "date": "2026-03-25",
+     "savings": 0.399
+    },
+    {
+     "date": "2026-04-01",
+     "savings": 0.5086
+    },
+    {
+     "date": "2026-04-08",
+     "savings": 0.4294
+    },
+    {
+     "date": "2026-04-15",
+     "savings": 0.3525
+    },
+    {
+     "date": "2026-04-22",
+     "savings": 0.4095
+    },
+    {
+     "date": "2026-04-29",
+     "savings": 0.4496
+    },
+    {
+     "date": "2026-05-06",
+     "savings": 0.472
+    }
+   ]
+  }
+ },
+ "router_samples": [
+  {
+   "prompt": "Why does my React component re-render every time I type in the input field?",
+   "lang": "en",
+   "task": "coding",
+   "confidence": 0.57,
+   "length": "Short",
+   "difficulty": "medium",
+   "matches": [
+    "react",
+    "why"
+   ]
+  },
+  {
+   "prompt": "Convert this nested for loop into a list comprehension",
+   "lang": "en",
+   "task": "coding",
+   "confidence": 1.0,
+   "length": "Short",
+   "difficulty": "easy",
+   "matches": [
+    "loop",
+    "list comprehension"
+   ]
+  },
+  {
+   "prompt": "Set up an agent that monitors our support inbox and creates tickets automatically",
+   "lang": "en",
+   "task": "agentic",
+   "confidence": 1.0,
+   "length": "Short",
+   "difficulty": "medium",
+   "matches": [
+    "agent",
+    "monitor",
+    "inbox",
+    "tickets"
+   ]
+  },
+  {
+   "prompt": "Use the terminal to find which process is listening on port 8080 and stop it",
+   "lang": "en",
+   "task": "agentic",
+   "confidence": 1.0,
+   "length": "Short",
+   "difficulty": "medium",
+   "matches": [
+    "terminal"
+   ]
+  },
+  {
+   "prompt": "Analyze the trade-offs between microservices and a modular monolith for a 6-person team",
+   "lang": "en",
+   "task": "reasoning",
+   "confidence": 1.0,
+   "length": "Short",
+   "difficulty": "hard",
+   "matches": [
+    "analyze",
+    "trade-off"
+   ]
+  },
+  {
+   "prompt": "Why did our conversion rate drop after the pricing change? Here are the numbers",
+   "lang": "en",
+   "task": "reasoning",
+   "confidence": 1.0,
+   "length": "Short",
+   "difficulty": "medium",
+   "matches": [
+    "why",
+    "drop"
+   ]
+  },
+  {
+   "prompt": "Solve for x: 3x^2 - 12x + 9 = 0",
+   "lang": "en",
+   "task": "math",
+   "confidence": 1.0,
+   "length": "Short",
+   "difficulty": "medium",
+   "matches": [
+    "solve",
+    "for x",
+    "equation"
+   ]
+  },
+  {
+   "prompt": "What is the probability of getting at least two heads in five coin tosses?",
+   "lang": "en",
+   "task": "math",
+   "confidence": 0.77,
+   "length": "Short",
+   "difficulty": "medium",
+   "matches": [
+    "probability",
+    "coin",
+    "what is the"
+   ]
+  },
+  {
+   "prompt": "Write a polite email to a client explaining the delivery will be one week late",
+   "lang": "en",
+   "task": "writing",
+   "confidence": 1.0,
+   "length": "Short",
+   "difficulty": "medium",
+   "matches": [
+    "write",
+    "email",
+    "polite"
+   ]
+  },
+  {
+   "prompt": "Rewrite this paragraph in a more formal tone",
+   "lang": "en",
+   "task": "writing",
+   "confidence": 1.0,
+   "length": "Short",
+   "difficulty": "medium",
+   "matches": [
+    "rewrite",
+    "tone",
+    "formal",
+    "paragraph"
+   ]
+  },
+  {
+   "prompt": "Here is the full 60-page contract, list every clause about liability",
+   "lang": "en",
+   "task": "long_context",
+   "confidence": 1.0,
+   "length": "Short",
+   "difficulty": "medium",
+   "matches": [
+    "contract",
+    "full",
+    "every clause",
+    "page count"
+   ]
+  },
+  {
+   "prompt": "Summarise the attached PDF annual report and highlight the main risks",
+   "lang": "en",
+   "task": "long_context",
+   "confidence": 0.82,
+   "length": "Short",
+   "difficulty": "medium",
+   "matches": [
+    "risks",
+    "pdf",
+    "attached",
+    "report",
+    "summari"
+   ]
+  },
+  {
+   "prompt": "What is the capital of Canada?",
+   "lang": "en",
+   "task": "factual",
+   "confidence": 1.0,
+   "length": "Short",
+   "difficulty": "easy",
+   "matches": [
+    "what is the",
+    "capital of"
+   ]
+  },
+  {
+   "prompt": "When did the Berlin Wall fall?",
+   "lang": "en",
+   "task": "factual",
+   "confidence": 1.0,
+   "length": "Short",
+   "difficulty": "easy",
+   "matches": [
+    "when"
+   ]
+  },
+  {
+   "prompt": "Give me some ideas for a team-building activity next Friday",
+   "lang": "en",
+   "task": "general",
+   "confidence": 0.0,
+   "length": "Short",
+   "difficulty": "medium",
+   "matches": []
+  },
+  {
+   "prompt": "I feel stuck on my project, how should I organise my week?",
+   "lang": "en",
+   "task": "general",
+   "confidence": 0.0,
+   "length": "Short",
+   "difficulty": "medium",
+   "matches": []
+  }
+ ],
+ "router": {
+  "keywords": {
+   "coding": {
+    "code": 2,
+    "coding": 2,
+    "function": 2,
+    "method": 1.5,
+    "class": 1,
+    "variable": 2,
+    "loop": 2,
+    "array": 2,
+    "bug": 2,
+    "debug*": 3,
+    "fix the": 1,
+    "error": 1,
+    "exception": 2,
+    "stack trace": 3,
+    "compile*": 2,
+    "refactor*": 3,
+    "unit test*": 3,
+    "regex": 3,
+    "json": 2,
+    "parse": 1.5,
+    "query": 1.5,
+    "endpoint": 2,
+    "python": 3,
+    "javascript": 3,
+    "typescript": 3,
+    "java": 2,
+    "golang": 3,
+    "in go": 2,
+    "rust": 2,
+    "c++": 3,
+    "c#": 3,
+    "php": 3,
+    "ruby": 2,
+    "kotlin": 3,
+    "swift": 2,
+    "sql": 3,
+    "html": 3,
+    "css": 3,
+    "bash": 2,
+    "react": 2,
+    "vue": 2,
+    "angular": 2,
+    "django": 3,
+    "flask": 3,
+    "node": 2,
+    "docker": 2,
+    "git": 2,
+    "mypy": 3,
+    "type hints": 3,
+    "list comprehension": 3,
+    "binary search": 3,
+    "frontend": 2,
+    "backend": 2,
+    "fonction": 2,
+    "boucle": 2,
+    "requ\u00eate": 1.5,
+    "programme": 2,
+    "erreur": 1,
+    "corrige": 1,
+    "test unitaire": 3
+   },
+   "agentic": {
+    "agent": 3,
+    "agents": 3,
+    "tool": 2,
+    "tools": 2,
+    "outil": 2,
+    "workflow": 3,
+    "automate*": 3,
+    "automatis*": 3,
+    "terminal": 3,
+    "shell": 2.5,
+    "command line": 3,
+    "commands": 1.5,
+    "multi-step": 3,
+    "pipeline": 2,
+    "step by step": 1.5,
+    "steps": 1.5,
+    "execute": 2,
+    "run the": 1.5,
+    "fetch": 2,
+    "upload": 2,
+    "download": 2,
+    "scrape*": 3,
+    "browse": 2,
+    "call the": 2,
+    "apis": 2,
+    "api": 1,
+    "every night": 2.5,
+    "schedule*": 2,
+    "monitor*": 2,
+    "deploy*": 2,
+    "migrate": 2,
+    "rename": 2,
+    "publie": 1.5,
+    "slack": 2,
+    "inbox": 2,
+    "tickets": 2,
+    "one by one": 2,
+    "and email it": 2,
+    "save the results": 2,
+    "update the sheet": 2
+   },
+   "math": {
+    "solve": 2.5,
+    "r\u00e9soudre": 2.5,
+    "equation*": 3,
+    "\u00e9quation*": 3,
+    "integral": 3,
+    "int\u00e9grale": 3,
+    "derivative": 3,
+    "d\u00e9riv\u00e9e": 3,
+    "probability": 3,
+    "probabilit\u00e9": 3,
+    "proof": 3,
+    "prove": 3,
+    "d\u00e9montrer": 3,
+    "calculate": 2,
+    "calcule*": 2,
+    "compute": 1.5,
+    "theorem": 3,
+    "matrix": 2.5,
+    "eigenvalue*": 3,
+    "statistics": 2,
+    "standard deviation": 3,
+    "variance": 3,
+    "mean": 1,
+    "median": 2.5,
+    "expected value": 3,
+    "dice": 3,
+    "coin": 2,
+    "how many ways": 3,
+    "irrational": 3,
+    "prime": 2,
+    "monthly payment": 2.5,
+    "per year": 1,
+    "syst\u00e8me d'\u00e9quations": 3,
+    "au carr\u00e9": 2,
+    "for x": 3
+   },
+   "reasoning": {
+    "analyze": 2,
+    "analyse": 2,
+    "analyser": 2,
+    "why": 1.5,
+    "pourquoi": 1.5,
+    "explain": 1,
+    "expliquer": 1,
+    "compare": 2,
+    "comparer": 2,
+    "trade-off*": 3,
+    "evaluate": 2,
+    "assess": 2,
+    "hypothesis": 3,
+    "scientific": 3,
+    "physics": 3,
+    "chemistry": 3,
+    "biology": 3,
+    "root cause": 3,
+    "causes": 2,
+    "causality": 3,
+    "risks": 2,
+    "risques": 2,
+    "strategy": 2,
+    "strat\u00e9gie": 2,
+    "forces et faiblesses": 3,
+    "pros and cons": 3,
+    "for and against": 3,
+    "advantages": 2,
+    "avantages": 2,
+    "drop": 1.5,
+    "baisse": 1.5,
+    "higher": 1,
+    "versus": 2,
+    "vs": 1.5
+   },
+   "writing": {
+    "write": 2,
+    "rewrite": 3,
+    "rephrase": 3,
+    "reformule*": 3,
+    "translate": 3,
+    "tradui*": 3,
+    "draft": 3,
+    "email": 2,
+    "e-mail": 2,
+    "courriel": 3,
+    "letter": 3,
+    "lettre": 3,
+    "note": 1.5,
+    "post": 1.5,
+    "blog": 3,
+    "article": 2,
+    "tone": 2.5,
+    "ton": 1.5,
+    "polite": 2,
+    "formal": 2,
+    "friendlier": 3,
+    "bullet points": 3,
+    "r\u00e9dig*": 3,
+    "\u00e9cri*": 2,
+    "annonce": 2.5,
+    "description": 1.5,
+    "apology": 3,
+    "sound": 1.5,
+    "linkedin": 3,
+    "message": 1.5,
+    "paragraph": 2.5
+   },
+   "long_context": {
+    "document": 2,
+    "documents": 2,
+    "pdf": 3,
+    "contract": 3,
+    "contrat": 3,
+    "transcript": 3,
+    "attached": 2.5,
+    "pi\u00e8ce jointe": 3,
+    "entire": 2,
+    "whole": 2,
+    "full": 1,
+    "complet": 1.5,
+    "report": 1.5,
+    "rapport": 1.5,
+    "summari*": 2,
+    "r\u00e9sume": 2,
+    "log file": 3,
+    "manual": 2,
+    "these pages": 3,
+    "research paper": 3,
+    "codebase": 2.5,
+    "terms and conditions": 3,
+    "policy": 1.5,
+    "every mention": 3,
+    "every clause": 3
+   },
+   "factual": {
+    "who": 2,
+    "qui": 1.5,
+    "when": 2,
+    "quand": 2,
+    "what is the": 1.5,
+    "what does": 1.5,
+    "stand for": 3,
+    "fact": 2,
+    "capital of": 3,
+    "capitale": 3,
+    "history": 2,
+    "define": 2.5,
+    "definition": 2.5,
+    "d\u00e9finition": 2.5,
+    "qu'est-ce": 2.5,
+    "true or false": 3,
+    "population of": 3,
+    "currency": 3,
+    "monnaie": 3,
+    "quelle est": 1.5,
+    "painted": 3,
+    "invented": 3,
+    "invent\u00e9": 3,
+    "founded": 3,
+    "fond\u00e9e": 3,
+    "released": 2,
+    "wrote": 2.5,
+    "boiling point": 3,
+    "tallest": 3,
+    "largest": 2.5
+   }
+  },
+  "patterns": [
+   [
+    "long_context",
+    "\\b\\d{2,4}[- ]?(?:page|pages)\\b",
+    4.0,
+    "page count"
+   ],
+   [
+    "long_context",
+    "\\b(?:two|three|\\d+)[- ]hour\\b.*\\btranscript\\b",
+    2.0,
+    "long transcript"
+   ],
+   [
+    "math",
+    "\\d\\s*[a-z]?\\s*(?:\\^|\\*\\*)\\s*\\d|\\b\\d+\\s*x\\b|\\bx\\s*[-+*/=]|=\\s*-?\\d",
+    3.0,
+    "equation"
+   ],
+   [
+    "math",
+    "\\b\\d+(?:\\.\\d+)?\\s*%\\s*(?:per year|par an|interest)",
+    2.0,
+    "rate"
+   ],
+   [
+    "coding",
+    "```|\\bdef |\\bimport |;\\s*$|\\{\\s*$|\\b\\w+\\(\\)",
+    4.0,
+    "code"
+   ],
+   [
+    "coding",
+    "\\b(?:500|404|403)\\b.*\\berror\\b|\\berror\\b.*\\b(?:500|404|403)\\b",
+    2.0,
+    "HTTP error"
+   ]
+  ],
+  "hard_hints": {
+   "prove": 3,
+   "proof": 3,
+   "derive": 2,
+   "theorem": 3,
+   "optimize": 2,
+   "optimise": 2,
+   "architecture": 2,
+   "design a system": 3,
+   "trade-off": 2,
+   "trade-offs": 2,
+   "step by step": 2,
+   "in depth": 2,
+   "in-depth": 2,
+   "comprehensive": 2,
+   "detailed": 1.5,
+   "complex": 2,
+   "research": 1.5,
+   "root cause": 2,
+   "multi-step": 2,
+   "edge cases": 2,
+   "contract": 1.5,
+   "legal": 1.5,
+   "diagnose": 2,
+   "strategy": 1.5,
+   "d\u00e9montrer": 3,
+   "d\u00e9monstration": 3,
+   "th\u00e9or\u00e8me": 3,
+   "optimiser": 2,
+   "approfondi": 2,
+   "d\u00e9taill\u00e9": 1.5,
+   "complexe": 2,
+   "strat\u00e9gie": 1.5,
+   "\u00e9tape par \u00e9tape": 2,
+   "contrat": 1.5
+  },
+  "easy_hints": {
+   "what is": 1.5,
+   "who is": 2,
+   "who wrote": 2,
+   "when did": 2,
+   "capital of": 3,
+   "define": 2,
+   "definition": 2,
+   "translate": 2,
+   "rephrase": 1.5,
+   "fix the typo": 3,
+   "spelling": 2,
+   "yes or no": 3,
+   "true or false": 3,
+   "one sentence": 2,
+   "one line": 2,
+   "short": 1.5,
+   "brief": 1.5,
+   "quick": 1.5,
+   "simple": 1.5,
+   "list": 1,
+   "qu'est-ce": 1.5,
+   "qui a": 2,
+   "quelle est": 1.5,
+   "d\u00e9finition": 2,
+   "traduire": 2,
+   "traduis": 2,
+   "reformuler": 1.5,
+   "orthographe": 2,
+   "court": 1.5,
+   "bref": 1.5,
+   "rapide": 1.5
+  },
+  "hard_tasks": [
+   "agentic",
+   "long_context",
+   "math",
+   "reasoning"
+  ],
+  "long_hints": [
+   "detailed",
+   "in depth",
+   "comprehensive",
+   "full report",
+   "essay",
+   "article",
+   "d\u00e9taill\u00e9",
+   "complet"
+  ],
+  "short_hints": [
+   "short",
+   "brief",
+   "one line",
+   "one sentence",
+   "yes or no",
+   "tl;dr",
+   "quick",
+   "court",
+   "bref"
+  ],
+  "min_score": 1.5
+ }
+}
