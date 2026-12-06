@@ -697,7 +697,7 @@ with tab_team:
 # ----------------------------------------------------------------------------------------------------------------------
 with tab_gateway:
     st.markdown(
-        "Type a request as a user would. RightSize detects the task and answer length, then picks the configuration. No model is called: the router is a keyword scorer, so routing itself costs no inference."
+        "Type a request as a user would. RightSize detects the task, the answer length and the difficulty, then picks the configuration. No model is called: the router is a keyword scorer, so routing itself costs no inference."
     )
     examples = {
         "Fix a bug": "My Python function raises a KeyError when the dict is empty, can you debug it and add a unit test?",
