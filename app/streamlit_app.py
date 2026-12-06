@@ -22,7 +22,7 @@ if str(ROOT) not in sys.path:
 from rightsize import config as C  # noqa: E402
 from rightsize import data as D  # noqa: E402
 from rightsize import optimizer as O  # noqa: E402
-from rightsize import router  # noqa: E402
+from rightsize import router, service  # noqa: E402
 from rightsize.backtest import POLICY_LABELS  # noqa: E402
 
 
@@ -85,7 +85,7 @@ def load_results() -> dict:
         path = C.RESULTS_DIR / f"{name}.csv"
         if path.exists():
             out[name] = pd.read_csv(path)
-    for name in ["data_quality", "imputation", "metadata"]:
+    for name in ["data_quality", "imputation", "metadata", "router_eval"]:
         path = C.RESULTS_DIR / f"{name}.json"
         if path.exists():
             out[name] = json.loads(path.read_text(encoding="utf-8"))
@@ -97,13 +97,7 @@ def load_results() -> dict:
 
 @st.cache_data(show_spinner="Scoring models...")
 def candidates(length: str) -> pd.DataFrame:
-    df = load_data()
-    results = load_results()
-    ratio = None
-    if "risk_ratio" in results:
-        rr = results["risk_ratio"]
-        ratio = rr[rr[C.LENGTH] == length].set_index(C.MODEL)["risk_ratio"]
-    return O.build_candidates(df, df[C.DATE].max(), length, risk_ratio=ratio)
+    return service.latest_candidates(length, load_data())
 
 
 @st.cache_data
@@ -181,12 +175,16 @@ with st.sidebar:
         value=C.DEFAULT_LENGTH,
         help="Output tokens: Short 300, Medium 1,000, Long 1,500, Extra Long 2,000.",
     )
-    mode_label = st.radio(
+    mode = st.radio(
         "Planning mode",
-        ["Robust (DriftGuard P90)", "Expected (latest value)"],
-        help="Robust ranks models by their likely worst week, so volatile models are penalised.",
+        ["robust", "cautious", "expected"],
+        format_func=lambda m: O.MODE_LABELS[m],
+        help=(
+            "Robust ranks models by their likely worst week (DriftGuard), so volatile models are penalised. "
+            "Cautious also penalises models whose footprint estimate is uncertain in the dataset. "
+            "Expected uses the latest estimate only."
+        ),
     )
-    mode = "robust" if mode_label.startswith("Robust") else "expected"
     max_ttft = st.slider(
         "Max wait for the first token (s)",
         1,
@@ -289,7 +287,7 @@ with tab_rec:
             scale = {"gCO2e": (1e-6, "tCO₂e"), "Wh": (1e-6, "MWh"), "mL": (1e-6, "m³")}[unit]
             st.markdown(
                 f'<p class="rs-note">Per million requests: <b>{per_m * scale[0]:,.2f} {scale[1]}</b> instead of '
-                f"<b>{base_m * scale[0]:,.2f} {scale[1]}</b> ({'P90 bound' if mode == 'robust' else 'latest value'}).</p>",
+                f"<b>{base_m * scale[0]:,.2f} {scale[1]}</b> ({ {'robust': 'P90 bound', 'cautious': 'cautious bound', 'expected': 'latest estimate'}[mode] }).</p>",
                 unsafe_allow_html=True,
             )
             for note in rec.notes:
@@ -297,6 +295,7 @@ with tab_rec:
 
         with right:
             pool = rec.ranked.copy()
+            pool["uncertainty"] = pool["impact"] * pool["energy_cv"]
             pool["status"] = np.where(pool["feasible"], "Meets quality floor", "Below quality floor")
             pool.loc[pool[C.MODEL] == ch[C.MODEL], "status"] = "Recommended"
             pool.loc[pool[C.MODEL] == bl[C.MODEL], "status"] = "Baseline (best model)"
@@ -312,9 +311,17 @@ with tab_rec:
                 y="quality",
                 color="status",
                 color_discrete_map=colors,
+                error_x="uncertainty",
                 log_x=True,
                 hover_name=C.MODEL,
-                hover_data={C.COMPANY: True, C.TTFT: ":.1f", "impact": ":.3f", "quality": ":.1f", "status": False},
+                hover_data={
+                    C.COMPANY: True,
+                    C.TTFT: ":.1f",
+                    "impact": ":.3f",
+                    "uncertainty": ":.3f",
+                    "quality": ":.1f",
+                    "status": False,
+                },
                 labels={
                     "impact": f"{C.IMPACTS[metric]['label']} per query ({C.IMPACTS[metric]['unit']}, log scale)",
                     "quality": f"{C.TASKS[task].label} score",
@@ -338,6 +345,9 @@ with tab_rec:
                 annotation_position="bottom left",
             )
             fig.update_traces(marker=dict(size=11, line=dict(width=0.5, color="white")), selector=dict(mode="markers"))
+            fig.update_traces(
+                error_x=dict(thickness=1, width=0, color="rgba(90,107,101,0.35)"), selector=dict(mode="markers")
+            )
             # Draw the two highlighted models last and larger, so they are never hidden behind other points.
             for row, color, label in ((bl, "#d93025", "Best model"), (ch, GREEN, "Recommended")):
                 fig.add_trace(
@@ -363,6 +373,10 @@ with tab_rec:
             fig.update_xaxes(gridcolor="#eef2f0")
             fig.update_yaxes(gridcolor="#eef2f0")
             st.plotly_chart(fig, **FULL_WIDTH)
+            st.caption(
+                "Horizontal bars: ±1 standard deviation of the dataset's own estimate for each model "
+                "(its uncertainty columns). Wide bars mean the footprint is poorly known."
+            )
 
         st.markdown("##### Options that meet your limits")
         show = rec.ranked[rec.ranked["feasible"]].head(10)
@@ -372,7 +386,9 @@ with tab_rec:
                 "Provider": show[C.COMPANY],
                 "Quality vs best": (show["quality_vs_best"] * 100).round(1).astype(str) + "%",
                 f"Expected ({C.IMPACTS[metric]['unit']})": show["impact_p50"].round(4),
+                "Estimate uncertainty": "±" + (show["energy_cv"] * 100).round(0).astype(int).astype(str) + "%",
                 f"Robust P90 ({C.IMPACTS[metric]['unit']})": show["impact_p90"].round(4),
+                f"Cautious ({C.IMPACTS[metric]['unit']})": show["impact_cautious"].round(4),
                 f"Saving vs {bl[C.MODEL]}": (show["savings_vs_best"] * 100).round(0).astype(int).astype(str) + "%",
                 "First token (s)": show[C.TTFT].round(1),
                 "Score estimated": show[f"imp_{task}"].map({True: "yes", False: ""}),
@@ -593,8 +609,10 @@ with tab_gateway:
         if "saved" not in st.session_state:
             st.session_state.saved, st.session_state.requests = 0.0, 0
         a, b, c = st.columns(3)
-        a.metric("Route to", g_rec.choice[C.MODEL])
-        b.metric("Instead of", g_rec.baseline[C.MODEL])
+        with a:
+            card("Route to", g_rec.choice[C.MODEL], f"{g_rec.choice[C.COMPANY]} on {g_rec.choice[C.HOST]}")
+        with b:
+            card("Instead of", g_rec.baseline[C.MODEL], "best usable model for this task")
         c.metric(
             f"{C.IMPACTS[metric]['label']} avoided",
             f"{g_rec.savings * 100:.0f}%",
@@ -643,11 +661,12 @@ with tab_evidence:
                 "static": "#a8d5ba",
                 "rightsize": "#4cb07a",
                 "rightsize_robust": GREEN,
+                "rightsize_cautious": DARK,
                 "oracle": "#9aa5a0",
             },
             labels={"savings_pct": "CO₂ avoided vs best model per task (%)", "label": ""},
         )
-        figb.update_layout(height=300, showlegend=False, margin=dict(l=10, r=10, t=10, b=10), plot_bgcolor="white")
+        figb.update_layout(height=330, showlegend=False, margin=dict(l=10, r=10, t=10, b=10), plot_bgcolor="white")
         st.plotly_chart(figb, **FULL_WIDTH)
 
         weekly = results.get("weekly")
@@ -735,6 +754,27 @@ with tab_evidence:
                 f"Hiding 15% of known benchmark scores at random (30 repeats, {imp['held_out_cells']:,} cells), the imputer recovers them with a mean "
                 f"error of **{imp['mae_imputer_points']:.1f} points**, versus {imp['mae_column_mean_points']:.1f} points for a column average "
                 f"(**{imp['error_reduction_pct']:.0f}% lower error**)."
+            )
+
+        rev = results.get("router_eval")
+        if rev and "test" in rev:
+            test = rev["test"]
+            st.markdown("#### Request router")
+            st.write(
+                f"On {test['n']} held-out prompts in English and French (never used to tune the keywords), the router picks "
+                f"the right task for **{test['accuracy'] * 100:.1f}%** of them "
+                f"(English {test['by_lang'].get('en', 0) * 100:.0f}%, French {test['by_lang'].get('fr', 0) * 100:.0f}%)."
+            )
+            per_task = pd.DataFrame(
+                {
+                    "Task": [C.TASKS[k].label for k in test["by_task"]],
+                    "Accuracy": [f"{v * 100:.0f}%" for v in test["by_task"].values()],
+                }
+            )
+            st.dataframe(per_task, hide_index=True, **FULL_WIDTH)
+            st.caption(
+                "The prompts were written by the RightSize authors, so accuracy on real user prompts may be lower. "
+                "Users can always override the detected task."
             )
 
 # ----------------------------------------------------------------------------------------------------------------------
