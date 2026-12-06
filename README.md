@@ -11,6 +11,8 @@ It works on `master_environmental_dataset.csv`: daily snapshots (September 2025 
 | **Decision** | Which model, at which reasoning effort, for which task, under which quality, latency and footprint limits. |
 | **Result** | In a walk-forward backtest over 29 weeks and 8 tasks: **59% less CO₂** than always using the best model per task, at **95% of its quality**, with **zero** decisions below the 90% quality floor, within **2%** of a hindsight oracle. |
 
+![RightSize recommending a model for coding tasks](docs/images/app-recommend.png)
+
 ## Results
 
 Walk-forward backtest: every week, each policy picks one model per task using only the data available that day; the choice is scored on the real footprint of the following week. Constraints: quality floor 90% of the best usable model, first token within 30 s, Medium answers (1,000 tokens), carbon. Period: October 2025 to May 2026 (the fresh part of the dataset, see [Data quality](#data-quality-finding)).
@@ -22,6 +24,7 @@ Walk-forward backtest: every week, each policy picks one model per task using on
 | RightSize, chosen once | 48.9% | 29.4% | 92.7% | 18.3% | 40.4% |
 | RightSize, weekly (latest value) | 59.5% | 39.2% | 94.7% | 0% | 54.3% |
 | **RightSize, weekly (DriftGuard P90)** | **59.3%** | **40.8%** | **94.7%** | **0%** | **14.4%** |
+| RightSize, weekly (cautious) | 58.9% | 39.2% | 94.7% | 0% | 3.8% |
 | Hindsight oracle (upper bound) | 60.0% | 40.9% | 94.6% | 0% | |
 
 What this shows:
@@ -29,6 +32,7 @@ What this shows:
 - **Weekly refresh matters.** A choice made once saves less and breaks the quality floor in 18% of decisions as better models arrive.
 - **One flagship is not enough.** It saves 17% on average, but in its worst week it emits 45% *more* than the baseline.
 - **DriftGuard makes plans reliable.** Same savings, but the real footprint exceeds the planned one in 14% of weeks instead of 54%.
+- **Caution is cheap.** Adding the dataset's own estimate uncertainty (cautious mode) costs 0.4 points of savings and brings weeks above plan down to 4%.
 - **The result holds under other settings.** Savings range from 19% (quality floor 95%) to 83% (no latency cap): 78% at an 80% floor, 22% with a 10 s latency cap, 57% for water, 55% for energy, 61% for long answers. There are zero quality-floor breaches in every scenario. Details: `results/backtest_sensitivity.csv` and the app's Evidence tab.
 
 ## How it works
@@ -50,7 +54,8 @@ flowchart LR
 1. **Clean** (`rightsize/data.py`): parse "76%", "1,079", "−11" and "--"; remove 519 duplicate rows; merge model aliases; flag the frozen period.
 2. **Score quality per task** (`rightsize/quality.py`): eight tasks mapped to their benchmarks (for example, Coding uses LiveCodeBench and SciCode). Missing scores are filled by an iterative Bayesian-ridge imputer, with **58% lower error** than a column average on held-out scores.
 3. **Price the risk** (`rightsize/forecast.py`): **DriftGuard** predicts a calibrated P90 bound on each model's footprint for the next week (gradient-boosted quantile regression with normalised split-conformal calibration, refit every 4 weeks).
-4. **Decide** (`rightsize/optimizer.py`): per task, the lowest-impact model above the quality floor and under the latency cap; per team, a linear programme (SciPy HiGHS) that maximises quality under a footprint budget.
+4. **Account for uncertainty** (`rightsize/optimizer.py`): the dataset gives a standard deviation for every estimate, from 4% to 59% of the mean depending on the model. It is shown as error bars in the app, and the **cautious** mode widens DriftGuard's bound by it, so poorly known footprints are penalised as well as volatile ones.
+5. **Decide** (`rightsize/optimizer.py`): per task, the lowest-impact model above the quality floor and under the latency cap; per team, a linear programme (SciPy HiGHS) that maximises quality under a footprint budget.
 
 Full details: [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
 
@@ -60,7 +65,7 @@ Full details: [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
 |---|---|---|
 | **DriftGuard** (risk model) | P90 bound on next week's energy per query, per model and answer length | Out-of-sample from 15 Jan 2026, refit every 4 weeks. Coverage is about the same for stable, medium and volatile models (around 87%), while a constant safety margin swings from about 94% on stable models to about 82% on volatile ones. |
 | **Quality imputer** | Fills missing benchmark scores from the other benchmarks of the same snapshot | 15% of known scores hidden, 30 repeats: 6.7 points mean error vs 15.7 for a column average. |
-| **Router** | Detects task and answer length from a prompt (English and French) | Transparent keyword scorer: no inference cost, matched words shown, user can override. |
+| **Router** | Detects task and answer length from a prompt (English and French) | Transparent keyword scorer with no inference cost. **97.5%** correct on 80 held-out prompts never used for tuning (English 98%, French 95%). |
 
 An honest finding: no model beat the latest observed value as a *point* forecast of next week's footprint (the series behave close to a random walk). DriftGuard therefore models the *risk* instead of the mean.
 
@@ -78,7 +83,40 @@ From **19 May 2026** onwards, every model's footprint is identical from one snap
 | **Evidence** | Backtest table and weekly chart, DriftGuard coverage, sensitivity analysis, imputation accuracy. |
 | **Data and method** | Data-quality facts, method, limitations, data disclosure, and the snapshot used for recommendations. |
 
-Sidebar settings apply everywhere: footprint to minimise (carbon, energy, water), answer length, planning mode (robust or expected), latency cap, allowed providers, and whether imputed scores may be used.
+Sidebar settings apply everywhere: footprint to minimise (carbon, energy, water), answer length, planning mode (robust, cautious or expected), latency cap, allowed providers, and whether imputed scores may be used.
+
+| Team plan | Gateway demo | Evidence |
+|---|---|---|
+| ![Team plan](docs/images/app-team-plan.png) | ![Gateway demo](docs/images/app-gateway.png) | ![Evidence](docs/images/app-evidence.png) |
+
+## Command line
+
+The same decisions are available from a terminal or a script, for developers who want them in their own workflow. Add `--json` for machine-readable output.
+
+```bash
+python -m rightsize tasks
+python -m rightsize recommend --task coding --floor 0.9
+python -m rightsize recommend --task math --mode cautious --metric water
+python -m rightsize route "Debug this Python function, it raises a KeyError"
+python -m rightsize plan --mix coding=40,writing=30,general=30 --volume 500000 --budget 0.4
+```
+
+```text
+$ python -m rightsize recommend --task coding --top 3
+Task:        Coding
+Recommended: Gemini 2.5 Pro (AI Studio)
+Instead of:  o4-mini (high) (best usable model)
+Saving:      74% carbon at 92% of the quality
+Mode:        Robust (DriftGuard P90)
+
+Model                       Provider  Quality  gCO2e/query  Uncertainty  First token (s)
+--------------------------  --------  -------  -----------  -----------  ---------------
+Gemini 2.5 Pro (AI Studio)  Google    92.5%    0.465        ±33%         17.5
+Gemini 2.5 Pro Vertex       Google    92.5%    0.551        ±24%         24.6
+Kimi K2 Thinking            Moonshot  95.5%    1.549        ±40%         15.9
+```
+
+Exit codes: 0 success, 1 no model meets the limits, 2 invalid arguments, 3 dataset missing.
 
 ## Run it
 
@@ -127,18 +165,22 @@ rightsize/            Python package
   forecast.py         DriftGuard risk model and its evaluation
   optimizer.py        per-task recommendation and team linear programme
   backtest.py         walk-forward backtest of policies
-  router.py           prompt task and length detection
+  router.py           prompt task and length detection, and its evaluation
+  service.py          shared entry points for the app and the CLI
+  cli.py              command-line interface (python -m rightsize)
   pipeline.py         end-to-end run that writes results/
 app/streamlit_app.py  web app
-tests/                unit tests and app smoke test
+data/                 dataset (Parquet) and labelled router prompts (router_eval/)
+tests/                unit, CLI and app tests
 results/              pipeline outputs used by the app
-docs/                 methodology
+docs/                 methodology and screenshots
 ```
 
 ## Data disclosure
 
 - `master_environmental_dataset.csv` is the only data source for recommendations, models and results.
 - **Equivalents** (car-years, Olympic pools, drinking water) are derived from the dataset's own equivalence columns.
+- **Router evaluation prompts** (`data/router_eval/`, 120 prompts) were written by the RightSize authors to measure the router; they are not used by any recommendation.
 - No other external data is used.
 
 ## Limitations
@@ -147,7 +189,7 @@ docs/                 methodology
 - Benchmarks approximate real task quality; the quality floor lets users ask for more.
 - Part of the difference between models comes from the host's grid carbon intensity; minimising energy instead of carbon separates the two.
 - The backtest covers about seven months of fresh data, with equal weights across 8 tasks.
-- The router is a keyword heuristic, and users can override it.
+- The router is a keyword heuristic. Its test prompts were written by the same authors as its keywords, so accuracy on real user prompts may be lower; users can override the detected task.
 
 ## Roadmap
 

@@ -60,28 +60,45 @@ Benchmarks with very low coverage (AIME 2024, Math 500, HumanEval, MMLU-Pro) are
 
 **Use.** In robust mode, models are ranked by their P90 footprint, so a model that is cheap on average but swings a lot is penalised.
 
-## 5. Decisions (`rightsize/optimizer.py`)
+## 5. Estimate uncertainty (`rightsize/optimizer.py`)
+
+DriftGuard covers how much a footprint may move over time. The dataset also says how uncertain each estimate is today: every impact comes with a standard deviation (the `Std Combined ...` columns). Relative to the mean, it ranges from 4% to 59% depending on the model, and it is the same for energy, carbon and water, which are proportional.
+
+RightSize uses it in two ways:
+
+- **Shown**: error bars of ±1 standard deviation on the recommendation chart, and an "Estimate uncertainty" column in the options table and the CLI.
+- **Planned for**: the **cautious** mode ranks models by DriftGuard's P90 multiplied by (1 + 1.2816 × relative standard deviation), where 1.2816 is the one-sided 90% quantile of a normal distribution. The bound covers both the week-to-week drift and the uncertainty of today's estimate; adding the two margins makes it deliberately conservative.
+
+The backtest scores choices on the dataset's own estimates, so it cannot show that cautious choices are "more correct"; it shows what the extra caution costs. The answer: 0.4 points of savings (58.9% instead of 59.3%), while the realised footprint exceeds the planned bound in 3.8% of weeks instead of 14.4%.
+
+## 6. Decisions (`rightsize/optimizer.py`)
 
 **Per task.** Among models that respond within the latency cap and belong to allowed providers, the baseline is the one with the best task score. RightSize recommends the model with the lowest impact (P50 or P90) whose task score is at least the quality floor times the baseline's score.
 
 **Per team.** For a task mix with shares *w_t*, variables *x_tm* give the share of task *t*'s traffic sent to model *m*. The linear programme maximises Σ *w_t* *x_tm* *q_tm* subject to Σ *w_t* *x_tm* *I_m* ≤ budget, Σ_m *x_tm* = 1 and 0 ≤ *x* ≤ 1, where *q* is quality relative to the task's best usable model and *I* the impact per query. Pairs below 60% relative quality are excluded. SciPy's HiGHS solver returns the optimum in milliseconds; sweeping the budget draws the Pareto frontier.
 
-## 6. Walk-forward backtest (`rightsize/backtest.py`)
+## 7. Walk-forward backtest (`rightsize/backtest.py`)
 
 Every 7 days from late October 2025 to May 2026, each policy chooses one model per task with the data available that day; DriftGuard is retrained every 4 weeks. The choice is scored on the mean footprint of that model over the following 7 days. Policies: best model per task (baseline), one flagship for everything, RightSize chosen once, RightSize weekly (latest value), RightSize weekly (DriftGuard P90), and the hindsight oracle. The sensitivity analysis repeats the backtest with quality floors of 80% and 95%, no latency cap, a 10 s cap, water and energy as the metric, and long answers (`results/backtest_sensitivity.csv`).
 
-## 7. Request router (`rightsize/router.py`)
+## 8. Request router (`rightsize/router.py`)
 
-A transparent keyword scorer in English and French assigns a prompt to a task and estimates the answer length. It runs no model, so routing has no inference footprint of its own. The app shows the matched words, and the user can override the result.
+A transparent keyword scorer in English and French assigns a prompt to a task and estimates the answer length. Weighted keywords (with prefix stems for French verb forms) are complemented by a few structural patterns: page counts point to long documents, equations to mathematics, code syntax to coding. It runs no model, so routing has no inference footprint of its own. The app and the CLI show the matched words, and the user can override the result.
 
-## 8. Limitations
+**Evaluation.** Two labelled sets were written before measuring: a development set of 40 prompts used to tune the keywords, and a test set of 80 prompts (10 per task, English and French) that was never used for tuning. The first version scored 55% on the development set; after tuning, it scores 97.5% on the development set and **97.5% on the held-out test set** (English 98.3%, French 95.2%). The two test errors are small-talk requests that contain a factual-sounding word. Because the same authors wrote the prompts and the keywords, accuracy on real user prompts may be lower. Results: `results/router_eval.json`.
+
+## 9. Command-line interface (`rightsize/cli.py`)
+
+`python -m rightsize` exposes the decisions to developers and scripts: `tasks`, `recommend`, `route` and `plan`, each with a `--json` option. It uses the same code path as the app (`rightsize/service.py`).
+
+## 10. Limitations
 
 - Footprints are modelled estimates from the dataset, not meter readings.
 - Benchmarks approximate real task quality; users can raise the quality floor.
 - Part of the gap between models comes from the host's grid carbon intensity, not from the model; minimising energy instead of carbon separates the two.
 - The backtest covers about seven months of fresh data and 8 tasks with equal weights.
-- The router is a heuristic; misrouted requests can be corrected by the user.
+- The router is a keyword heuristic evaluated on prompts written by its authors; misrouted requests can be corrected by the user.
 
-## 9. Human review
+## 11. Human review
 
 RightSize recommends; people decide. In a team deployment, an administrator approves each weekly policy change, and users can override any routing decision. Recommendations based on imputed quality scores are flagged.
