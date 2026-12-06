@@ -125,8 +125,12 @@ def test_invalid_requests(candidates):
     with TestClient(P.create_app(P.ProxySettings(), candidates_fn=candidates)) as client:
         assert client.post("/v1/chat/completions", content=b"{not json").status_code == 400
         assert client.post("/v1/chat/completions", json={"model": P.AUTO_MODEL, "messages": []}).status_code == 400
-        huge = {"model": P.AUTO_MODEL, "messages": [{"role": "user", "content": "x" * (P.MAX_BODY_BYTES + 10)}]}
+    small = P.ProxySettings(max_body_mb=0.001)
+    with TestClient(P.create_app(small, candidates_fn=candidates)) as client:
+        huge = {"model": P.AUTO_MODEL, "messages": [{"role": "user", "content": "x" * 2_000}]}
         assert client.post("/v1/chat/completions", json=huge).status_code == 413
+    assert P.ProxySettings().max_body_bytes == 8_000_000
+    assert P.ProxySettings.from_env({"RIGHTSIZE_MAX_BODY_MB": "2"}).max_body_bytes == 2_000_000
 
 
 def test_settings_from_env():
@@ -275,3 +279,125 @@ def test_bad_requests_do_not_cool_down_models(candidates):
         assert chat(client).status_code == 400
         engine = client.app.state.engine
         assert engine.cooling() == set()  # every model failed, so the request itself was the problem
+
+
+# ------------------------------------------------------------------------------------------------- cost awareness
+class PricedUpstream(Upstream):
+    """Upstream with a priced catalogue and a reported cost in every response."""
+
+    PRICES = {
+        "openai/big": ("0.00002", "0.00008"),  # expensive
+        "anthropic/slow-thinker": ("0.0000001", "0.0000004"),  # cheap
+        "google/mid": ("0.000001", "0.000004"),
+        "meta/small": ("0.0000001", "0.0000001"),
+        "meta/fast": ("0.0000001", "0.0000001"),
+    }
+
+    def __init__(self, cost: float = 0.01, stream: bool = False):
+        super().__init__(list(self.PRICES), stream=stream)
+        self.cost = cost
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/models"):
+            data = [{"id": m, "pricing": {"input": i, "output": o}} for m, (i, o) in self.PRICES.items()]
+            return httpx.Response(200, json={"data": data})
+        response = super().__call__(request)
+        if self.stream:
+            usage = json.dumps({"choices": [], "usage": {"total_tokens": 10, "cost": self.cost}})
+            body = response.content.replace(b"data: [DONE]", f"data: {usage}\n\ndata: [DONE]".encode())
+            return httpx.Response(200, content=body, headers={"content-type": "text/event-stream"})
+        data = response.json()
+        data["usage"] = {"total_tokens": 10, "cost": self.cost}
+        return httpx.Response(200, json=data)
+
+
+def test_parse_prices_and_estimate_tokens():
+    models = [
+        {"id": "a/x", "pricing": {"input": "0.000001", "output": "0.000002"}},
+        {"id": "a/y", "pricing": {"input": "free"}},
+        {"id": "a/z"},
+    ]
+    assert P.parse_prices(models) == {"a/x": (0.000001, 0.000002)}
+    tokens_in, tokens_out = P.estimate_tokens({"messages": [{"role": "user", "content": "x" * 400}]}, "Short")
+    assert 100 <= tokens_in <= 120 and tokens_out == 300
+
+
+def test_objective_changes_the_choice(candidates):
+    picks = {}
+    for objective in ("carbon", "cost", "balanced"):
+        with forward_client(candidates, PricedUpstream(), max_ttft=None, objective=objective) as client:
+            meta = chat(client, model="rightsize/coding").json()["rightsize"]
+        picks[objective] = meta
+    # Coding floor 90% of 88 points: Slow thinker (88, 8 Wh, cheap), Big high (85, 20 Wh) and Big low (80, 5 Wh, expensive).
+    assert picks["carbon"]["model"] == "Big (low)" and picks["carbon"]["objective"] == "carbon"
+    assert picks["cost"]["model"] == "Slow thinker"
+    assert picks["cost"]["est_cost_usd"] < picks["carbon"]["est_cost_usd"]
+    assert picks["balanced"]["objective"] == "balanced"
+    assert picks["balanced"]["model"] in {"Slow thinker", "Big (low)"}
+
+
+def test_reported_cost_and_budget_cap(candidates):
+    with forward_client(candidates, PricedUpstream(cost=0.5), budget_usd=0.4) as client:
+        assert chat(client).status_code == 200
+        stats = client.get("/stats").json()
+        assert stats["cost_usd"] == 0.5 and stats["budget_usd"] == 0.4
+        capped = chat(client)
+    assert capped.status_code == 402
+    assert capped.json()["error"]["code"] == "budget_exceeded"
+
+
+def test_streaming_cost_is_recorded(candidates):
+    with forward_client(candidates, PricedUpstream(cost=0.25, stream=True)) as client:
+        response = chat(client, stream=True)
+        assert b"[DONE]" in response.content
+        assert client.get("/stats").json()["cost_usd"] == 0.25
+
+
+def test_dry_run_falls_back_to_carbon(candidates):
+    with TestClient(P.create_app(P.ProxySettings(objective="cost"), candidates_fn=candidates)) as client:
+        meta = chat(client).json()["rightsize"]
+    assert meta["objective"] == "carbon" and meta["est_cost_usd"] is None
+
+
+def test_quality_floor_override(candidates):
+    with TestClient(P.create_app(P.ProxySettings(quality_floor=0.5), candidates_fn=candidates)) as client:
+        meta = chat(client, "Prove this sorting function is correct, step by step", model="rightsize/coding").json()[
+            "rightsize"
+        ]
+    assert meta["difficulty"] == "hard" and meta["quality_floor_pct"] == 50
+    with pytest.raises(ValueError):
+        P.ProxySettings(quality_floor=1.5)
+
+
+def agent_turn(client: TestClient, step: str, model: str = "rightsize/coding"):
+    """One step of an agent conversation: same system prompt and first request, a different latest message."""
+    messages = [
+        {"role": "system", "content": "You are a coding agent."},
+        {"role": "user", "content": CODING_PROMPT},
+        {"role": "assistant", "content": "Looking at the code."},
+        {"role": "user", "content": step},
+    ]
+    return client.post("/v1/chat/completions", json={"model": model, "messages": messages})
+
+
+def test_session_affinity_keeps_the_model_while_it_qualifies(candidates):
+    upstream = PricedUpstream()
+    with forward_client(candidates, upstream, max_ttft=None, objective="carbon") as client:
+        first = agent_turn(client, "Read utils.py").json()["rightsize"]
+        second = agent_turn(client, "Now fix the bug").json()["rightsize"]
+        other = chat(client, "Write a polite email to reschedule the meeting").json()["rightsize"]
+        # A model that stops qualifying (here: refused upstream and cooling down) ends the affinity.
+        client.app.state.engine.cool_down(first["model"])
+        third = agent_turn(client, "Run the tests").json()["rightsize"]
+    assert first["session_affinity"] is False
+    assert second["session_affinity"] is True and second["model"] == first["model"]
+    assert other["session_affinity"] is False
+    assert third["model"] != first["model"]
+
+
+def test_session_key_ignores_later_turns():
+    base = [{"role": "system", "content": "s"}, {"role": "user", "content": "task"}]
+    later = base + [{"role": "assistant", "content": "ok"}, {"role": "user", "content": "next"}]
+    assert P.session_key(base) == P.session_key(later)
+    assert P.session_key([{"role": "user", "content": "another task"}]) != P.session_key(base)
+    assert P.session_key([{"role": "system", "content": "s"}]) is None

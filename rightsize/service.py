@@ -23,9 +23,21 @@ def risk_ratios(length: str) -> pd.Series | None:
     return table[table[C.LENGTH] == length].set_index(C.MODEL)["risk_ratio"]
 
 
+def latest_date(df: pd.DataFrame, length: str) -> pd.Timestamp:
+    """Most recent snapshot date that has rows for ``length``.
+
+    Answer lengths do not all end on the same day: Extra Long rows stop on 7 July 2026 while the others continue to
+    November, so each length uses its own latest snapshot.
+    """
+    dates = df.loc[df[C.LENGTH] == length, C.DATE]
+    if dates.empty:
+        raise ValueError(f"The dataset has no rows for {length} answers.")
+    return pd.Timestamp(dates.max())
+
+
 def latest_candidates(length: str = C.DEFAULT_LENGTH, df: pd.DataFrame | None = None) -> pd.DataFrame:
     """Every model in the latest snapshot for ``length``, scored and priced for the decision engine."""
     if length not in C.LENGTH_ORDER:
         raise ValueError(f"Unknown answer length {length!r}; choose from {C.LENGTH_ORDER}")
     df = df if df is not None else D.load_clean()
-    return O.build_candidates(df, df[C.DATE].max(), length, risk_ratio=risk_ratios(length))
+    return O.build_candidates(df, latest_date(df, length), length, risk_ratio=risk_ratios(length))
