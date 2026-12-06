@@ -52,12 +52,15 @@ let transport: Transport = httpTransport;
 
 // Dev-only in-memory backend. `import.meta.env.DEV` is false in production builds, so this branch
 // and the mock module are dropped from the bundle.
-if (import.meta.env.DEV && import.meta.env.VITE_MOCK === "1") {
+// VITE_DEMO=1 builds a static, read-only demo (no backend): the same in-memory API, kept in production.
+if ((import.meta.env.DEV && import.meta.env.VITE_MOCK === "1") || import.meta.env.VITE_DEMO === "1") {
   const mock = await import("../mock/server");
   transport = mock.mockTransport;
 }
 
 export const isMock = import.meta.env.DEV && import.meta.env.VITE_MOCK === "1";
+/** Static demo build: Models uses precomputed recommendations (floors 80 to 95%, 30 s latency limit). */
+export const isStaticDemo = import.meta.env.VITE_DEMO === "1";
 
 async function call<T>(method: Method, path: string, body?: unknown): Promise<T> {
   const { status, data } = await transport(method, path, body);
