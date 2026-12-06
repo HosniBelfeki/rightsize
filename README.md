@@ -129,9 +129,9 @@ Kimi K2 Thinking            Moonshot  95.5%    1.549        ±40%         15.9
 
 Exit codes: 0 success, 1 no model meets the limits, 2 invalid arguments, 3 dataset missing.
 
-## Routing proxy (OpenAI-compatible)
+## Routing proxy (OpenAI- and Anthropic-compatible)
 
-RightSize can also route live requests. Point any OpenAI client at the proxy and ask for the model `rightsize/auto`: for each request it detects the task, difficulty and answer length, picks the lowest-footprint model that meets the quality floor for that difficulty, and returns the decision or the model's answer.
+RightSize can also route live requests. Point any OpenAI client (or Anthropic client, [see below](#use-it-with-claude-code-anthropic-format)) at the proxy and ask for the model `rightsize/auto`: for each request it detects the task, difficulty and answer length, picks the lowest-footprint model that meets the quality floor for that difficulty, and returns the decision or the model's answer.
 
 ```bash
 python -m rightsize serve            # http://127.0.0.1:8787/v1
@@ -174,6 +174,25 @@ opencode run -m rightsize/agentic "Add a unit test for utils.py"   # terminal 2,
 `rightsize/agentic` scores quality on agentic benchmarks (Terminal-Bench Hard, tau2-Bench), `rightsize/coding` on coding benchmarks, and `rightsize/auto` lets the router decide. Agent steps are usually rated medium or hard, so with the default floors only frontier models qualify and the bill stays close to using the best model. Agents resend a long context on every step, which makes the floor the main cost lever: with prices from the gateway, an agent step on GPT-5 mini (floor 80%) costs about $0.008 against $0.046 on o3 (default floor), and emits less carbon. Set a budget while you experiment. Agents resend the whole conversation on every step; the request limit is 8 MB by default (`RIGHTSIZE_MAX_BODY_MB`).
 
 Tested live through Vercel AI Gateway: the gateway served 32 of the 55 models in the latest snapshot; an easy factual question went to GPT-4o (about 82% less carbon than the best usable model), a coding request to GPT-4.1 mini (59% less), and when Llama 4 Maverick was blocked in the caller's region the proxy fell back to Llama 4 Scout (76% less). With OpenCode 2.4.2, an agent task (create and check a small Python file) completed through the proxy, routed to o3 and GPT-5 (medium).
+
+### Use it with Claude Code (Anthropic format)
+
+The proxy also speaks the Anthropic Messages API (`POST /v1/messages`, `POST /v1/messages/count_tokens`), so Claude Code and the Anthropic SDKs work without a translator. Vercel AI Gateway serves every model in this format, tools and streaming included, so the proxy only replaces the model with the one it chose. Errors come back in the Anthropic format, and the proxy token is accepted as `x-api-key` or as a bearer token.
+
+```powershell
+python -m rightsize serve                                   # terminal 1
+$env:ANTHROPIC_BASE_URL = "http://127.0.0.1:8787"           # terminal 2 (PowerShell; use export on macOS/Linux)
+$env:ANTHROPIC_AUTH_TOKEN = "local"                         # or your RIGHTSIZE_PROXY_TOKEN
+$env:ANTHROPIC_MODEL = "rightsize/auto"
+$env:ANTHROPIC_DEFAULT_HAIKU_MODEL = "rightsize/auto"       # Claude Code's background calls are routed too
+claude
+```
+
+Routing ignores what an agent adds to the conversation: tool results and `<system-reminder>` notes are skipped, so each step is routed on the request the person wrote. Tested live with Claude Code 2.1: it created and ran a Python file through the proxy, routed to Gemini 2.5 Pro (75% less carbon than the best usable model), keeping the same model for the whole conversation.
+
+Agents ask for long answers (`max_tokens` in the thousands, the "Extra Long" category). The Extra Long snapshot ends in July 2026, months before the others, and still lists models the providers have retired, so a length whose data is more than 30 days older than the freshest snapshot is routed with the nearest current length (`rightsize.requested_length` keeps what was asked). A model the provider has retired (HTTP 410) triggers the fallback like any other refusal.
+
+Every routed reply also reports the footprint on all three metrics (`rightsize.footprint`: carbon, energy and water for the chosen model and the baseline). Embedding apps can pass `usage_sink` to `create_app` to receive one event per request (routing decision, client such as `claude-code` or `opencode`, status, latency, tokens and reported cost; never the prompt or the answer).
 
 | Variable | Default | Purpose |
 |---|---|---|
