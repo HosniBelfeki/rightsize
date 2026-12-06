@@ -1,0 +1,511 @@
+"""OpenAI-compatible routing proxy: RightSize applied to live requests.
+
+Point any OpenAI client at the proxy and ask for the model ``rightsize/auto``. For each request the proxy detects the
+task, difficulty and expected answer length, picks the lowest-footprint model that meets the quality floor for that
+difficulty, and either answers with the decision (dry run) or forwards the request to that model (forward mode).
+
+Forward mode sends requests to an OpenAI-compatible upstream, by default Vercel AI Gateway
+(https://ai-gateway.vercel.sh/v1), which serves models from many providers behind one API key. The proxy only routes
+to models the upstream lists in ``GET /v1/models``.
+
+Security and privacy:
+
+* the upstream key is read from the environment (``AI_GATEWAY_API_KEY``) and is never logged or returned;
+* the proxy can require its own access token (``RIGHTSIZE_PROXY_TOKEN``), checked in constant time;
+* prompts are never logged or stored; only the routing decision is counted;
+* request bodies are capped (1 MB) and upstream calls have a timeout.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hmac
+import json
+import logging
+import os
+import re
+import time
+import uuid
+from collections import Counter
+from collections.abc import Callable
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+
+import httpx
+import pandas as pd
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, Response, StreamingResponse
+
+from rightsize import __version__, service
+from rightsize import config as C
+from rightsize import optimizer as O
+from rightsize import router as R
+
+log = logging.getLogger("rightsize.proxy")
+
+AUTO_MODEL = "rightsize/auto"
+MODEL_PREFIX = "rightsize/"
+DEFAULT_UPSTREAM = "https://ai-gateway.vercel.sh/v1"
+MAX_BODY_BYTES = 1_000_000
+MODEL_LIST_TTL_S = 3600
+# Dataset company -> model creator slug used by gateways ("creator/model").
+CREATORS = {
+    "OpenAI": "openai",
+    "Anthropic": "anthropic",
+    "Google": "google",
+    "Meta": "meta",
+    "Mistral AI": "mistral",
+    "DeepSeek": "deepseek",
+    "xAI": "xai",
+    "Moonshot": "moonshotai",
+}
+_DATE_SUFFIX = re.compile(r"-(?:\d{4}-\d{2}-\d{2}|\d{8}|\d{4})$")
+
+
+class ProxyError(Exception):
+    """An error returned to the client in the OpenAI error format."""
+
+    def __init__(self, status: int, message: str, kind: str = "invalid_request_error", code: str | None = None):
+        super().__init__(message)
+        self.status, self.message, self.kind, self.code = status, message, kind, code
+
+
+def _error_response(exc: ProxyError) -> JSONResponse:
+    return JSONResponse({"error": {"message": exc.message, "type": exc.kind, "code": exc.code}}, status_code=exc.status)
+
+
+@dataclass
+class ProxySettings:
+    """Proxy configuration, normally read from environment variables (see ``from_env``)."""
+
+    mode: str = "dry-run"
+    upstream_url: str = DEFAULT_UPSTREAM
+    upstream_key: str | None = field(default=None, repr=False)
+    access_token: str | None = field(default=None, repr=False)
+    metric: str = "carbon"
+    planning_mode: str = "robust"
+    max_ttft: float | None = C.DEFAULT_MAX_TTFT
+    timeout_s: float = 120.0
+    send_reasoning_effort: bool = True
+
+    def __post_init__(self) -> None:
+        if self.mode not in {"dry-run", "forward"}:
+            raise ValueError("mode must be 'dry-run' or 'forward'")
+        if self.mode == "forward" and not self.upstream_key:
+            raise ValueError("forward mode needs an upstream key (set AI_GATEWAY_API_KEY)")
+        if self.metric not in C.IMPACTS:
+            raise ValueError(f"metric must be one of {list(C.IMPACTS)}")
+        if self.planning_mode not in O.MODES:
+            raise ValueError(f"planning mode must be one of {list(O.MODES)}")
+        self.upstream_url = self.upstream_url.rstrip("/")
+
+    @classmethod
+    def from_env(cls, env: dict[str, str] | None = None) -> ProxySettings:
+        """Build settings from environment variables.
+
+        ``AI_GATEWAY_API_KEY`` (upstream key), ``RIGHTSIZE_PROXY_MODE`` (``dry-run`` or ``forward``; default: forward
+        when a key is set), ``RIGHTSIZE_UPSTREAM_URL``, ``RIGHTSIZE_PROXY_TOKEN``, ``RIGHTSIZE_METRIC``,
+        ``RIGHTSIZE_PLANNING_MODE``, ``RIGHTSIZE_MAX_TTFT`` (0 = no cap) and ``RIGHTSIZE_TIMEOUT_S``.
+        """
+        env = dict(os.environ) if env is None else env
+        key = env.get("AI_GATEWAY_API_KEY") or None
+        max_ttft = float(env.get("RIGHTSIZE_MAX_TTFT", C.DEFAULT_MAX_TTFT))
+        return cls(
+            mode=env.get("RIGHTSIZE_PROXY_MODE") or ("forward" if key else "dry-run"),
+            upstream_url=env.get("RIGHTSIZE_UPSTREAM_URL", DEFAULT_UPSTREAM),
+            upstream_key=key,
+            access_token=env.get("RIGHTSIZE_PROXY_TOKEN") or None,
+            metric=env.get("RIGHTSIZE_METRIC", "carbon"),
+            planning_mode=env.get("RIGHTSIZE_PLANNING_MODE", "robust"),
+            max_ttft=None if max_ttft <= 0 else max_ttft,
+            timeout_s=float(env.get("RIGHTSIZE_TIMEOUT_S", 120)),
+        )
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# Model mapping and routing decisions
+# ----------------------------------------------------------------------------------------------------------------------
+def _norm(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", str(text).lower())
+
+
+def map_to_upstream(cand: pd.DataFrame, upstream_ids: list[str]) -> dict[str, str]:
+    """Map dataset model names to upstream model IDs ("creator/model"); models without a match are left out.
+
+    Matches on the dataset's API ID without its date suffix ("gpt-5-mini-2025-08-07" -> "gpt-5-mini"), then on the
+    base model name, comparing letters and digits only. A match with the same creator is preferred.
+    """
+    by_creator: dict[tuple[str, str], str] = {}
+    by_name: dict[str, str] = {}
+    for gid in upstream_ids:
+        creator, _, name = gid.partition("/")
+        if not name:
+            continue
+        by_creator.setdefault((creator.lower(), _norm(name)), gid)
+        by_name.setdefault(_norm(name), gid)
+    mapping: dict[str, str] = {}
+    for _, row in cand.iterrows():
+        creator = CREATORS.get(row.get(C.COMPANY, ""), "")
+        keys = [_DATE_SUFFIX.sub("", str(row.get(C.API_ID, ""))), str(row.get("base_model", row[C.MODEL]))]
+        for key in keys:
+            name = _norm(key)
+            gid = by_creator.get((creator, name)) or by_name.get(name)
+            if name and gid:
+                mapping[row[C.MODEL]] = gid
+                break
+    return mapping
+
+
+def _length_from_request(body: dict, fallback: str) -> str:
+    """Answer length category from max_tokens / max_completion_tokens when the client sets one."""
+    limit = body.get("max_completion_tokens") or body.get("max_tokens")
+    if not isinstance(limit, int) or isinstance(limit, bool) or limit <= 0:
+        return fallback
+    for length in C.LENGTH_ORDER:
+        if limit <= C.LENGTH_TOKENS[length] * 1.2:
+            return length
+    return C.LENGTH_ORDER[-1]
+
+
+def _prompt_text(messages: list) -> str:
+    """Text of the last user message (falls back to every message), from string or multi-part contents."""
+
+    def text_of(message: dict) -> str:
+        content = message.get("content")
+        if isinstance(content, str):
+            return content
+        if isinstance(content, list):
+            return " ".join(p.get("text", "") for p in content if isinstance(p, dict) and p.get("type") == "text")
+        return ""
+
+    users = [m for m in messages if isinstance(m, dict) and m.get("role") == "user"]
+    if users:
+        return text_of(users[-1])
+    return " ".join(text_of(m) for m in messages if isinstance(m, dict))
+
+
+@dataclass
+class Decision:
+    task: str
+    difficulty: str
+    length: str
+    quality_floor: float
+    model: str
+    baseline: str
+    upstream_model: str | None
+    effort: str | None
+    impact: float
+    baseline_impact: float
+    quality_kept: float
+    matched: list[str]
+
+    @property
+    def savings(self) -> float:
+        return 1 - self.impact / self.baseline_impact if self.baseline_impact > 0 else 0.0
+
+    def metadata(self, metric: str) -> dict:
+        return {
+            "task": self.task,
+            "difficulty": self.difficulty,
+            "answer_length": self.length,
+            "quality_floor_pct": round(self.quality_floor * 100),
+            "model": self.model,
+            "upstream_model": self.upstream_model,
+            "instead_of": self.baseline,
+            "quality_kept_pct": round(self.quality_kept * 100, 1),
+            "savings_pct": round(self.savings * 100, 1),
+            "impact_per_query": round(self.impact, 5),
+            "baseline_impact_per_query": round(self.baseline_impact, 5),
+            "unit": C.IMPACTS[metric]["unit"],
+            "matched": self.matched,
+        }
+
+    def headers(self) -> dict[str, str]:
+        return {
+            "X-RightSize-Task": self.task,
+            "X-RightSize-Difficulty": self.difficulty,
+            "X-RightSize-Model": self.model,
+            "X-RightSize-Savings-Pct": f"{self.savings * 100:.1f}",
+        }
+
+
+class RoutingEngine:
+    """Turns a request into a routing decision, using the latest snapshot and, in forward mode, the upstream catalogue."""
+
+    def __init__(self, settings: ProxySettings, candidates_fn: Callable[[str], pd.DataFrame] | None = None):
+        self.settings = settings
+        self._candidates_fn = candidates_fn or service.latest_candidates
+        self._candidates: dict[str, pd.DataFrame] = {}
+        self._mapping: dict[str, str] | None = None
+        self._mapping_at = 0.0
+
+    def candidates(self, length: str) -> pd.DataFrame:
+        if length not in self._candidates:
+            self._candidates[length] = self._candidates_fn(length)
+        return self._candidates[length]
+
+    def set_upstream_models(self, upstream_ids: list[str]) -> None:
+        cand = self.candidates(C.DEFAULT_LENGTH)
+        self._mapping = map_to_upstream(cand, upstream_ids)
+        self._mapping_at = time.monotonic()
+        log.info("Upstream serves %d of the %d dataset models", len(self._mapping), cand[C.MODEL].nunique())
+
+    def mapping_is_fresh(self) -> bool:
+        return self._mapping is not None and time.monotonic() - self._mapping_at < MODEL_LIST_TTL_S
+
+    @property
+    def mapping(self) -> dict[str, str] | None:
+        return self._mapping
+
+    def decide(self, prompt: str, body: dict, forced_task: str | None = None) -> Decision:
+        route = R.route(prompt)
+        task = forced_task or route.task
+        length = _length_from_request(body, route.length)
+        cand = self.candidates(length)
+        if cand.empty:
+            raise ProxyError(503, f"No snapshot data for {length} answers.", "server_error")
+        if self.settings.mode == "forward":
+            if not self._mapping:
+                raise ProxyError(502, "No model of the dataset is available upstream.", "upstream_error")
+            cand = cand[cand[C.MODEL].isin(self._mapping)]
+        constraints = O.Constraints(quality_floor=route.quality_floor, max_ttft=self.settings.max_ttft)
+        rec = O.recommend(cand, task, constraints, self.settings.metric, self.settings.planning_mode)
+        if rec.choice is None:
+            raise ProxyError(422, "No available model meets the quality floor and latency limit for this request.")
+        choice = rec.choice
+        effort = choice.get("effort") if isinstance(choice.get("effort"), str) else None
+        return Decision(
+            task=task,
+            difficulty=route.difficulty,
+            length=length,
+            quality_floor=route.quality_floor,
+            model=choice[C.MODEL],
+            baseline=rec.baseline[C.MODEL],
+            upstream_model=(self._mapping or {}).get(choice[C.MODEL]),
+            effort=effort,
+            impact=float(choice["impact"]),
+            baseline_impact=float(rec.baseline["impact"]),
+            quality_kept=rec.quality_retained,
+            matched=[w for words in route.matches.values() for w in words][:8],
+        )
+
+
+@dataclass
+class Stats:
+    """Counters for /stats. Only routing decisions are counted; prompts are never stored."""
+
+    started: float = field(default_factory=time.time)
+    requests: int = 0
+    routed: int = 0
+    passthrough: int = 0
+    impact: float = 0.0
+    baseline_impact: float = 0.0
+    by_task: Counter = field(default_factory=Counter)
+    by_model: Counter = field(default_factory=Counter)
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
+
+    async def record(self, decision: Decision | None) -> None:
+        async with self.lock:
+            self.requests += 1
+            if decision is None:
+                self.passthrough += 1
+                return
+            self.routed += 1
+            self.impact += decision.impact
+            self.baseline_impact += decision.baseline_impact
+            self.by_task[decision.task] += 1
+            self.by_model[decision.model] += 1
+
+    def summary(self, settings: ProxySettings) -> dict:
+        saved = self.baseline_impact - self.impact
+        return {
+            "mode": settings.mode,
+            "metric": settings.metric,
+            "unit": C.IMPACTS[settings.metric]["unit"],
+            "uptime_s": round(time.time() - self.started),
+            "requests": self.requests,
+            "routed": self.routed,
+            "passthrough": self.passthrough,
+            "impact": round(self.impact, 4),
+            "baseline_impact": round(self.baseline_impact, 4),
+            "saved": round(saved, 4),
+            "saved_pct": round(saved / self.baseline_impact * 100, 1) if self.baseline_impact > 0 else 0.0,
+            "by_task": dict(self.by_task),
+            "by_model": dict(self.by_model.most_common()),
+        }
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# Application
+# ----------------------------------------------------------------------------------------------------------------------
+def create_app(
+    settings: ProxySettings | None = None,
+    candidates_fn: Callable[[str], pd.DataFrame] | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> FastAPI:
+    """Build the proxy application. ``candidates_fn`` and ``transport`` exist so tests run without data or network."""
+    settings = settings or ProxySettings.from_env()
+    engine = RoutingEngine(settings, candidates_fn)
+    stats = Stats()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        async with httpx.AsyncClient(timeout=settings.timeout_s, transport=transport) as client:
+            app.state.client = client
+            yield
+
+    app = FastAPI(title="RightSize routing proxy", version=__version__, lifespan=lifespan)
+    app.state.engine, app.state.stats, app.state.settings = engine, stats, settings
+
+    def check_auth(request: Request) -> None:
+        if not settings.access_token:
+            return
+        header = request.headers.get("authorization", "")
+        token = header[7:] if header.lower().startswith("bearer ") else ""
+        if not hmac.compare_digest(token.encode(), settings.access_token.encode()):
+            raise ProxyError(401, "Invalid or missing proxy token.", "authentication_error", "invalid_api_key")
+
+    def upstream_headers() -> dict[str, str]:
+        return {"Authorization": f"Bearer {settings.upstream_key}", "Content-Type": "application/json"}
+
+    async def refresh_upstream_models(client: httpx.AsyncClient) -> None:
+        if engine.mapping_is_fresh():
+            return
+        try:
+            response = await client.get(f"{settings.upstream_url}/models", headers=upstream_headers())
+        except httpx.HTTPError as exc:
+            raise ProxyError(502, f"Could not list upstream models ({type(exc).__name__}).", "upstream_error") from exc
+        if response.status_code != 200:
+            raise ProxyError(502, f"Upstream model list failed with HTTP {response.status_code}.", "upstream_error")
+        ids = [m.get("id") for m in response.json().get("data", []) if isinstance(m, dict) and m.get("id")]
+        engine.set_upstream_models(ids)
+
+    @app.exception_handler(ProxyError)
+    async def handle_proxy_error(_: Request, exc: ProxyError) -> JSONResponse:
+        return _error_response(exc)
+
+    @app.get("/health")
+    async def health() -> dict:
+        return {"status": "ok", "mode": settings.mode, "version": __version__}
+
+    @app.get("/v1/models")
+    async def models(request: Request) -> dict:
+        check_auth(request)
+        ids = [AUTO_MODEL] + [f"{MODEL_PREFIX}{task}" for task in C.TASKS]
+        return {"object": "list", "data": [{"id": i, "object": "model", "owned_by": "rightsize"} for i in ids]}
+
+    @app.get("/stats")
+    async def get_stats(request: Request) -> dict:
+        check_auth(request)
+        return stats.summary(settings)
+
+    @app.post("/v1/chat/completions", response_model=None)
+    async def chat_completions(request: Request) -> Response:
+        check_auth(request)
+        raw = await request.body()
+        if len(raw) > MAX_BODY_BYTES:
+            raise ProxyError(413, f"Request body larger than {MAX_BODY_BYTES:,} bytes.")
+        try:
+            body = json.loads(raw)
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise ProxyError(400, "Request body is not valid JSON.") from exc
+        if not isinstance(body, dict) or not isinstance(body.get("messages"), list) or not body["messages"]:
+            raise ProxyError(400, "'messages' must be a non-empty list.")
+
+        requested = str(body.get("model") or AUTO_MODEL)
+        decision: Decision | None = None
+        if requested.startswith(MODEL_PREFIX):
+            forced = requested[len(MODEL_PREFIX) :]
+            if forced != "auto" and forced not in C.TASKS:
+                raise ProxyError(400, f"Unknown model {requested!r}; use {AUTO_MODEL} or {MODEL_PREFIX}<task>.")
+            client: httpx.AsyncClient = request.app.state.client
+            if settings.mode == "forward":
+                await refresh_upstream_models(client)
+            prompt = _prompt_text(body["messages"])
+            decision = await asyncio.to_thread(engine.decide, prompt, body, None if forced == "auto" else forced)
+            log.info(
+                "routed task=%s difficulty=%s model=%s savings=%.0f%%",
+                decision.task,
+                decision.difficulty,
+                decision.model,
+                decision.savings * 100,
+            )
+        elif settings.mode == "dry-run":
+            raise ProxyError(400, f"Dry-run mode only routes {AUTO_MODEL} and {MODEL_PREFIX}<task> models.")
+        await stats.record(decision)
+
+        if settings.mode == "dry-run":
+            return JSONResponse(_dry_run_completion(decision, settings), headers=decision.headers())
+        return await _forward(request.app.state.client, body, decision)
+
+    async def _forward(client: httpx.AsyncClient, body: dict, decision: Decision | None) -> Response:
+        payload = dict(body)
+        headers = decision.headers() if decision else {}
+        if decision:
+            payload["model"] = decision.upstream_model
+            if settings.send_reasoning_effort and decision.effort and "reasoning_effort" not in body:
+                payload["reasoning_effort"] = decision.effort
+        url = f"{settings.upstream_url}/chat/completions"
+        try:
+            if payload.get("stream"):
+                upstream = await client.send(
+                    client.build_request("POST", url, json=payload, headers=upstream_headers()), stream=True
+                )
+                if upstream.status_code >= 400:
+                    content = await upstream.aread()
+                    await upstream.aclose()
+                    return Response(content, status_code=upstream.status_code, media_type="application/json")
+
+                async def relay():
+                    try:
+                        async for chunk in upstream.aiter_bytes():
+                            yield chunk
+                    finally:
+                        await upstream.aclose()
+
+                media_type = upstream.headers.get("content-type", "text/event-stream")
+                return StreamingResponse(relay(), media_type=media_type, headers=headers)
+            upstream = await client.post(url, json=payload, headers=upstream_headers())
+        except httpx.TimeoutException as exc:
+            raise ProxyError(504, "The upstream model did not answer in time.", "upstream_error") from exc
+        except httpx.HTTPError as exc:
+            raise ProxyError(502, f"Upstream request failed ({type(exc).__name__}).", "upstream_error") from exc
+        try:
+            data = upstream.json()
+        except ValueError:
+            return Response(upstream.content, status_code=upstream.status_code, headers=headers)
+        if decision and upstream.status_code < 400 and isinstance(data, dict):
+            data["rightsize"] = decision.metadata(settings.metric)
+        return JSONResponse(data, status_code=upstream.status_code, headers=headers)
+
+    return app
+
+
+def _dry_run_completion(decision: Decision, settings: ProxySettings) -> dict:
+    """An OpenAI-shaped completion whose message explains the routing decision (no model is called)."""
+    unit = C.IMPACTS[settings.metric]["unit"]
+    head = (
+        f"[RightSize dry run] Task: {C.TASKS[decision.task].label}; difficulty: {decision.difficulty} "
+        f"(quality floor {decision.quality_floor:.0%}); answer length: {decision.length}. "
+    )
+    if decision.model == decision.baseline:
+        body = (
+            f"Route to {decision.model}: it is already the lowest-footprint model that meets the floor "
+            f"({decision.impact:.3f} {unit} per query)."
+        )
+    else:
+        body = (
+            f"Route to {decision.model} instead of {decision.baseline}: {decision.savings:.0%} less "
+            f"{C.IMPACTS[settings.metric]['label'].lower()} ({decision.impact:.3f} vs {decision.baseline_impact:.3f} "
+            f"{unit} per query) at {decision.quality_kept:.0%} of the quality."
+        )
+    text = head + body + " Set AI_GATEWAY_API_KEY to forward requests."
+    return {
+        "id": f"chatcmpl-rightsize-{uuid.uuid4().hex[:12]}",
+        "object": "chat.completion",
+        "created": int(time.time()),
+        "model": decision.model,
+        "choices": [{"index": 0, "message": {"role": "assistant", "content": text}, "finish_reason": "stop"}],
+        "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
+        "rightsize": decision.metadata(settings.metric),
+    }

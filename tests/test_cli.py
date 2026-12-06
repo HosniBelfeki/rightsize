@@ -58,3 +58,11 @@ def test_invalid_arguments(capsys):
     assert cli.main(["recommend", "--task", "coding", "--floor", "1.5"]) == 2
     with pytest.raises(SystemExit):
         cli.main(["plan", "--mix", "coding=abc"])
+
+
+def test_serve_refuses_unsafe_settings(monkeypatch):
+    monkeypatch.delenv("RIGHTSIZE_PROXY_TOKEN", raising=False)
+    monkeypatch.delenv("AI_GATEWAY_API_KEY", raising=False)
+    # Listening beyond this computer needs an access token; forward mode needs an upstream key.
+    assert cli.main(["serve", "--host", "0.0.0.0"]) == 2
+    assert cli.main(["serve", "--mode", "forward"]) == 2

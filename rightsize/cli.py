@@ -7,6 +7,7 @@ Examples::
     python -m rightsize route "Debug this Python function, it throws a KeyError"
     python -m rightsize plan --mix coding=40,writing=30,general=30 --volume 500000 --budget 0.4
     python -m rightsize recommend --task writing --json      # machine-readable output
+    python -m rightsize serve --port 8787                    # OpenAI-compatible routing proxy
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import sys
 from collections.abc import Sequence
 
@@ -219,6 +221,41 @@ def cmd_plan(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    try:
+        import uvicorn
+
+        from rightsize.proxy import ProxySettings, create_app
+    except ImportError as exc:  # pragma: no cover - dependencies are in requirements.txt
+        print(f"The proxy needs fastapi, uvicorn and httpx: {exc}", file=sys.stderr)
+        return EXIT_DATA
+    env = dict(os.environ)
+    if args.mode:
+        env["RIGHTSIZE_PROXY_MODE"] = args.mode
+    if args.metric:
+        env["RIGHTSIZE_METRIC"] = args.metric
+    if args.planning_mode:
+        env["RIGHTSIZE_PLANNING_MODE"] = args.planning_mode
+    try:
+        settings = ProxySettings.from_env(env)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+    if args.host not in LOCAL_HOSTS and not settings.access_token:
+        print(
+            f"Refusing to listen on {args.host} without an access token: set RIGHTSIZE_PROXY_TOKEN, or use the "
+            "default host 127.0.0.1.",
+            file=sys.stderr,
+        )
+        return 2
+    print(f"RightSize proxy ({settings.mode}) on http://{args.host}:{args.port}/v1  model: rightsize/auto")
+    uvicorn.run(create_app(settings), host=args.host, port=args.port, log_level="info")
+    return EXIT_OK
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="rightsize",
@@ -264,6 +301,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--length", choices=C.LENGTH_ORDER, default=C.DEFAULT_LENGTH, help="typical answer length")
     common(p, floor=False)
     p.set_defaults(func=cmd_plan)
+
+    p = sub.add_parser("serve", help="run the OpenAI-compatible routing proxy")
+    p.add_argument("--host", default="127.0.0.1", help="interface to listen on (default: this computer only)")
+    p.add_argument("--port", type=int, default=8787)
+    p.add_argument("--mode", choices=["dry-run", "forward"], help="default: forward if AI_GATEWAY_API_KEY is set")
+    p.add_argument("--metric", choices=list(C.IMPACTS), help="footprint to minimise (default: carbon)")
+    p.add_argument("--planning-mode", choices=list(O.MODES), help="planning mode (default: robust)")
+    p.set_defaults(func=cmd_serve)
     return parser
 
 
