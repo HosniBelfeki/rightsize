@@ -656,8 +656,8 @@ with tab_team:
 
             st.markdown("##### Footprint report")
             st.caption(
-                "A file to attach to sustainability reporting or AI Act energy documentation: carbon, energy and "
-                "water per month and per year against the best-model baseline, and the traffic split per task."
+                "A file to attach to sustainability or internal reporting: carbon, energy and water per month and "
+                "per year against the best-model baseline, and the traffic split per task. Figures are modelled estimates."
             )
             report_settings = {
                 "Data snapshot": f"{latest_date:%d %b %Y} (master_environmental_dataset.csv)",

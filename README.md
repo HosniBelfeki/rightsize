@@ -66,7 +66,7 @@ flowchart LR
 | **Eco-label A to E** | Recommend tab, gateway cards | Grades every model for the chosen task like an appliance energy label: A is the most quality per unit of footprint, E the least (cross-efficiency DEA, 11 models per grade on the latest snapshot). |
 | **Quality floor by difficulty** | Gateway demo | The router also rates a request easy, medium or hard (English and French cues, request length). Easy requests need 80% of the best model's quality, medium 90%, hard 95%, so small models answer simple questions and large ones keep the hard work. The user can override the difficulty. |
 | **Short-answer lever** | Recommend tab, gateway demo | Shows how much a short answer (about 300 tokens) saves on the chosen model, from the dataset's per-length rows, and gives the instruction to add to the prompt. Reasoning models save less because their hidden reasoning tokens dominate. |
-| **Footprint report** | Team plan tab | Download the plan as a PDF for sustainability or EU AI Act documentation, or as a CSV for a spreadsheet. |
+| **Footprint report** | Team plan tab | Download the plan as a PDF for sustainability or internal reporting, or as a CSV for a spreadsheet. Figures are modelled estimates, labelled as such. |
 
 Full details: [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
 
