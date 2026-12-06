@@ -192,6 +192,8 @@ Security and privacy: the upstream key is read from the environment and never lo
 
 ## Run it
 
+A step-by-step self-hosting guide (install, web app, routing proxy, forward mode, network access, Docker, configuration and troubleshooting) is in [`site/self-hosting.html`](site/self-hosting.html), next to the project's landing page, [`site/index.html`](site/index.html). Both are static pages: open them in a browser, or serve the folder with `python -m http.server -d site 8000`.
+
 Requirements: Python 3.11 or later (tested on 3.12). No GPU, no API key.
 
 ```bash
