@@ -2,5 +2,6 @@ policy,label,regret_pct
 best,Best model per task (baseline),137.79916143076792
 flagship,One flagship for everything,98.50939498055067
 rightsize,"RightSize, weekly (latest value)",1.7276828406738831
+rightsize_cautious,"RightSize, weekly (cautious)",3.0520865184671564
 rightsize_robust,"RightSize, weekly (DriftGuard P90)",2.0993980968418535
 static,"RightSize, chosen once",25.564389122848553

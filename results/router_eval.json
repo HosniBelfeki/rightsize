@@ -1,0 +1,57 @@
+{
+  "test": {
+    "n": 80,
+    "accuracy": 0.975,
+    "by_task": {
+      "agentic": 1.0,
+      "coding": 1.0,
+      "factual": 1.0,
+      "general": 0.8,
+      "long_context": 1.0,
+      "math": 1.0,
+      "reasoning": 1.0,
+      "writing": 1.0
+    },
+    "by_lang": {
+      "en": 0.983,
+      "fr": 0.952
+    },
+    "errors": [
+      {
+        "task": "general",
+        "predicted": "factual",
+        "prompt": "Comment rester motiv\u00e9 quand on apprend une nouvelle langue ?"
+      },
+      {
+        "task": "general",
+        "predicted": "factual",
+        "prompt": "Tell me a fun fact to start my presentation"
+      }
+    ]
+  },
+  "dev": {
+    "n": 40,
+    "accuracy": 0.975,
+    "by_task": {
+      "agentic": 1.0,
+      "coding": 0.8,
+      "factual": 1.0,
+      "general": 1.0,
+      "long_context": 1.0,
+      "math": 1.0,
+      "reasoning": 1.0,
+      "writing": 1.0
+    },
+    "by_lang": {
+      "en": 0.969,
+      "fr": 1.0
+    },
+    "errors": [
+      {
+        "task": "coding",
+        "predicted": "writing",
+        "prompt": "Write a regex that validates an email address"
+      }
+    ]
+  }
+}
