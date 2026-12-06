@@ -125,8 +125,12 @@ def test_invalid_requests(candidates):
     with TestClient(P.create_app(P.ProxySettings(), candidates_fn=candidates)) as client:
         assert client.post("/v1/chat/completions", content=b"{not json").status_code == 400
         assert client.post("/v1/chat/completions", json={"model": P.AUTO_MODEL, "messages": []}).status_code == 400
-        huge = {"model": P.AUTO_MODEL, "messages": [{"role": "user", "content": "x" * (P.MAX_BODY_BYTES + 10)}]}
+    small = P.ProxySettings(max_body_mb=0.001)
+    with TestClient(P.create_app(small, candidates_fn=candidates)) as client:
+        huge = {"model": P.AUTO_MODEL, "messages": [{"role": "user", "content": "x" * 2_000}]}
         assert client.post("/v1/chat/completions", json=huge).status_code == 413
+    assert P.ProxySettings().max_body_bytes == 8_000_000
+    assert P.ProxySettings.from_env({"RIGHTSIZE_MAX_BODY_MB": "2"}).max_body_bytes == 2_000_000
 
 
 def test_settings_from_env():
