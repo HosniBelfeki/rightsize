@@ -11,3 +11,4 @@ fpdf2==2.9.0
 fastapi==0.165.2
 uvicorn==0.55.0
 httpx==0.29.0
+cryptography==51.0.1

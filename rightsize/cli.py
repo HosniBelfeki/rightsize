@@ -236,6 +236,8 @@ def cmd_serve(args: argparse.Namespace) -> int:
     if loaded:
         print(f"Loaded {', '.join(sorted(loaded))} from {args.env_file}")
     env = dict(os.environ)
+    if env.get("RIGHTSIZE_DATABASE"):
+        return _serve_cloud(args)
     if args.mode:
         env["RIGHTSIZE_PROXY_MODE"] = args.mode
     if args.metric:
@@ -269,6 +271,21 @@ def cmd_serve(args: argparse.Namespace) -> int:
         f"http://{args.host}:{args.port}/v1  model: rightsize/auto"
     )
     uvicorn.run(create_app(settings), host=args.host, port=args.port, log_level="info")
+    return EXIT_OK
+
+
+def _serve_cloud(args: argparse.Namespace) -> int:
+    """RightSize Cloud (RIGHTSIZE_DATABASE is set): every request needs an Access token from the database, so any
+    interface may be used."""
+    import uvicorn
+
+    from rightsize.cloud import create_cloud_app
+
+    logging.getLogger("rightsize.proxy").setLevel(logging.INFO)
+    logging.getLogger("rightsize.cloud").setLevel(logging.INFO)
+    app = create_cloud_app()
+    print(f"RightSize Cloud on http://{args.host}:{args.port}  (Console /, Console API /api, Proxy /v1)")
+    uvicorn.run(app, host=args.host, port=args.port, log_level="info")
     return EXIT_OK
 
 

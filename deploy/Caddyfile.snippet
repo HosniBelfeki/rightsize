@@ -1,0 +1,7 @@
+# Add to the Caddyfile on the VPS that hosts the demo (replace the domain). No forward_auth: OpenAI clients must reach /v1 directly.
+your.domain.example {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8787 {
+		flush_interval -1
+	}
+}

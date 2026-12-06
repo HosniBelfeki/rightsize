@@ -25,3 +25,12 @@ Thumbs.db
 
 # Office lock files
 ~$*
+
+# Cloud demo secrets and local databases
+deploy/.env.cloud
+*.db
+
+# Console (Vite)
+console/node_modules/
+console/dist/
+console/*.tsbuildinfo
