@@ -207,8 +207,9 @@ class CloudTenancy:
             )
 
     async def resolve(self, request: Request) -> P.Tenant:
+        # ``Authorization: Bearer`` (OpenAI clients) or ``x-api-key`` (Anthropic clients such as Claude Code).
         header = request.headers.get("authorization", "")
-        token = header[7:].strip() if header.lower().startswith("bearer ") else ""
+        token = header[7:].strip() if header.lower().startswith("bearer ") else request.headers.get("x-api-key", "")
         row = None
         if token:
             row = self.db.one(

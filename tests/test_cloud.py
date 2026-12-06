@@ -231,6 +231,21 @@ def test_dry_run_without_house_key(make_app):
         assert upstream.keys == []
 
 
+def test_anthropic_clients_use_x_api_key(make_app):
+    """Claude Code sends the Access token as x-api-key to /v1/messages; the dry-run reply explains why."""
+    with TestClient(make_app(Upstream(), house_key=None)) as client:
+        me = signup(client, "claude@example.com")
+        project = me["projects"][0]["id"]
+        token = new_token(client, project)
+        body = {"model": P.AUTO_MODEL, "max_tokens": 2048, "messages": [{"role": "user", "content": SECRET_PROMPT}]}
+        assert client.post("/v1/messages", json=body).status_code == 401
+        reply = client.post("/v1/messages", json=body, headers={"x-api-key": token})
+        assert reply.status_code == 200, reply.text
+        assert reply.json()["type"] == "message"
+        assert "Upstream key" in reply.json()["content"][0]["text"]
+        assert [d["outcome"] for d in decisions(client, project)] == ["dry_run"]
+
+
 def test_monthly_budget_returns_402(make_app):
     with TestClient(make_app(Upstream(cost=0.5))) as client:
         me = signup(client, "budget@example.com")

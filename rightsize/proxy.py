@@ -919,6 +919,8 @@ def create_app(
             outcome = "dry_run"
         else:
             outcome = "answered" if status < 400 else "failed"
+        if isinstance(usage, dict):  # one shape for both APIs: OpenAI token names and the cost the stats counted
+            usage = {**usage, "prompt_tokens": tokens[0], "completion_tokens": tokens[1], "cost": cost}
         await report(tenant, served, outcome, usage, body)
 
     @app.exception_handler(ProxyError)
