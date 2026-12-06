@@ -160,7 +160,18 @@ Built for real traffic:
 - **Small token limits.** When a client sets `max_tokens` below 1,024, models that think before answering are skipped: they can spend the whole budget on hidden reasoning and return an empty reply. A model counts as thinking when it is a reasoning variant or the dataset's time to first answer token is 5 seconds or more.
 - **`.env` support.** `serve` reads `AI_GATEWAY_API_KEY` and the variables below from a `.env` file in the working directory (git-ignored), without overriding variables already set.
 
-Tested live through Vercel AI Gateway: the gateway served 32 of the 55 models in the latest snapshot; an easy factual question went to GPT-4o (about 82% less carbon than the best usable model), a coding request to GPT-4.1 mini (59% less), and when Llama 4 Maverick was blocked in the caller's region the proxy fell back to Llama 4 Scout (76% less).
+### Use it with a coding agent (OpenCode)
+
+Coding agents can run through the proxy too. Copy [`docs/opencode.example.jsonc`](docs/opencode.example.jsonc) to `opencode.jsonc` in your project, start the proxy, then pick a RightSize model:
+
+```bash
+python -m rightsize serve                                   # terminal 1
+opencode run -m rightsize/agentic "Add a unit test for utils.py"   # terminal 2, or `opencode` then /models
+```
+
+`rightsize/agentic` scores quality on agentic benchmarks (Terminal-Bench Hard, tau2-Bench), `rightsize/coding` on coding benchmarks, and `rightsize/auto` lets the router decide. Agent steps are usually rated medium or hard, so the proxy keeps strong models for them and saves most on simple requests. Agents resend the whole conversation on every step; the request limit is 8 MB by default (`RIGHTSIZE_MAX_BODY_MB`).
+
+Tested live through Vercel AI Gateway: the gateway served 32 of the 55 models in the latest snapshot; an easy factual question went to GPT-4o (about 82% less carbon than the best usable model), a coding request to GPT-4.1 mini (59% less), and when Llama 4 Maverick was blocked in the caller's region the proxy fell back to Llama 4 Scout (76% less). With OpenCode 2.4.2, an agent task (create and check a small Python file) completed through the proxy, routed to o3 and GPT-5 (medium).
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -170,8 +181,9 @@ Tested live through Vercel AI Gateway: the gateway served 32 of the 55 models in
 | `RIGHTSIZE_PROXY_TOKEN` | not set | Access token clients must send as their API key |
 | `RIGHTSIZE_METRIC` / `RIGHTSIZE_PLANNING_MODE` | `carbon` / `robust` | Footprint to minimise and planning mode |
 | `RIGHTSIZE_MAX_TTFT` | `30` | Maximum seconds to first token (0 = no cap) |
+| `RIGHTSIZE_MAX_BODY_MB` | `8` | Largest accepted request body |
 
-Security and privacy: the upstream key is read from the environment and never logged or returned; the proxy listens on this computer only and refuses other interfaces unless `RIGHTSIZE_PROXY_TOKEN` is set; prompts are never logged or stored; request bodies are capped at 1 MB and upstream calls time out. Note that the dataset estimates each model's footprint on a specific host; a gateway may serve the same model from another provider, so real footprints can differ.
+Security and privacy: the upstream key is read from the environment and never logged or returned; the proxy listens on this computer only and refuses other interfaces unless `RIGHTSIZE_PROXY_TOKEN` is set; prompts are never logged or stored; request bodies are capped (8 MB by default) and upstream calls time out. Note that the dataset estimates each model's footprint on a specific host; a gateway may serve the same model from another provider, so real footprints can differ.
 
 ## Run it
 

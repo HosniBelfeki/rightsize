@@ -21,7 +21,7 @@ RightSize targets a **decision**: which model configuration to use for which tas
 - **Empty columns**: "Chatbot Arena" is empty throughout and is dropped.
 - **Derived columns**: base model and reasoning effort (from names such as "GPT-5 mini (high)"), context window in thousands of tokens, size rank.
 - **Impact factors**: in the dataset, carbon is energy times the grid carbon intensity (CIF), and total water is energy times (WUE site / PUE + WUE source). A unit test checks these identities on every row, so one energy forecast gives all three impacts.
-- **Frozen period**: from 19 May 2026, per-query values no longer change between snapshots, although daily snapshots continue until November 2026; from mid-July to late October they contain almost only Long answers. `detect_frozen_start` finds the first date after which fewer than 20% of series change, ignoring one-off corrections. Training and evaluation use the fresh period only (10 Sep 2025 to 18 May 2026). Current recommendations use the latest snapshot.
+- **Frozen period**: from 19 May 2026, per-query values no longer change between snapshots, although daily snapshots continue until November 2026; from mid-July to late October they contain almost only Long answers. Extra Long rows stop on 7 July 2026, so recommendations for each answer length use that length's own latest snapshot. `detect_frozen_start` finds the first date after which fewer than 20% of series change, ignoring one-off corrections. Training and evaluation use the fresh period only (10 Sep 2025 to 18 May 2026). Current recommendations use the latest snapshot.
 
 ## 3. Quality per task (`rightsize/quality.py`)
 
