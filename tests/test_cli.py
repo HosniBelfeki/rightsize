@@ -64,5 +64,33 @@ def test_serve_refuses_unsafe_settings(monkeypatch):
     monkeypatch.delenv("RIGHTSIZE_PROXY_TOKEN", raising=False)
     monkeypatch.delenv("AI_GATEWAY_API_KEY", raising=False)
     # Listening beyond this computer needs an access token; forward mode needs an upstream key.
-    assert cli.main(["serve", "--host", "0.0.0.0"]) == 2
-    assert cli.main(["serve", "--mode", "forward"]) == 2
+    assert cli.main(["serve", "--host", "0.0.0.0", "--env-file", "no-such.env"]) == 2
+    assert cli.main(["serve", "--mode", "forward", "--env-file", "no-such.env"]) == 2
+
+
+def test_env_file_parsing(tmp_path):
+    from rightsize import envfile
+
+    text = (
+        "# comment\n"
+        "AI_GATEWAY_API_KEY = abc123\n"
+        "export RIGHTSIZE_METRIC='water'\n"
+        'RIGHTSIZE_PROXY_TOKEN="tok en"\n'
+        "RIGHTSIZE_MAX_TTFT=10 # inline comment\n"
+        "not a line\n"
+        "1BAD=x\n"
+    )
+    assert envfile.parse(text) == {
+        "AI_GATEWAY_API_KEY": "abc123",
+        "RIGHTSIZE_METRIC": "water",
+        "RIGHTSIZE_PROXY_TOKEN": "tok en",
+        "RIGHTSIZE_MAX_TTFT": "10",
+    }
+    path = tmp_path / ".env"
+    path.write_text(text, encoding="utf-8")
+    environ = {"RIGHTSIZE_METRIC": "energy"}
+    loaded = envfile.load(path, environ)
+    assert environ["RIGHTSIZE_METRIC"] == "energy"  # existing variables win
+    assert environ["AI_GATEWAY_API_KEY"] == "abc123"
+    assert "RIGHTSIZE_METRIC" not in loaded
+    assert envfile.load(tmp_path / "missing.env", {}) == []

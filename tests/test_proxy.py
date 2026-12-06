@@ -224,3 +224,54 @@ def test_map_to_upstream_matches_real_names():
 def test_length_from_max_tokens(tokens, length):
     assert P._length_from_request({"max_tokens": tokens}, "Medium") == length
     assert P._length_from_request({}, "Short") == "Short"
+
+
+def test_small_token_limits_avoid_thinking_models(candidates):
+    with TestClient(P.create_app(P.ProxySettings(max_ttft=None), candidates_fn=candidates)) as client:
+        free = chat(client, model="rightsize/coding").json()["rightsize"]["model"]
+        capped = chat(client, model="rightsize/coding", max_tokens=200).json()["rightsize"]["model"]
+    cand = candidates("Medium").set_index(C.MODEL)
+    thinking = P.thinking_models(cand.reset_index()).to_numpy()
+    thinking_names = set(cand.index[thinking])
+    assert capped not in thinking_names
+    assert free is not None
+
+
+class RegionBlockedUpstream(Upstream):
+    """Refuses the first model it is asked for (like a model blocked in the caller's region), every time."""
+
+    def __init__(self, models: list[str]):
+        super().__init__(models)
+        self.blocked: str | None = None
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/chat/completions"):
+            model = json.loads(request.content)["model"]
+            self.blocked = self.blocked or model
+            if model == self.blocked:
+                self.requests.append(request)
+                return httpx.Response(400, json={"error": {"message": "Access to this model is not allowed here"}})
+        return super().__call__(request)
+
+
+def test_forward_falls_back_and_cools_down_refused_models(candidates):
+    upstream = RegionBlockedUpstream(FIXTURE_UPSTREAM)
+    with forward_client(candidates, upstream, max_ttft=None) as client:
+        first = chat(client, "Write a polite email to reschedule the meeting")
+        second = chat(client, "Write a polite email to reschedule the meeting")
+    assert first.status_code == second.status_code == 200
+    meta = first.json()["rightsize"]
+    assert meta["upstream_model"] != upstream.blocked
+    assert len(meta["fallbacks"]) == 1
+    sent = [p["model"] for p in upstream.chat_payloads()]
+    # First request: blocked model, then the fallback. Second request: the blocked model is skipped directly.
+    assert sent.count(upstream.blocked) == 1
+    assert second.json()["rightsize"]["fallbacks"] == []
+
+
+def test_bad_requests_do_not_cool_down_models(candidates):
+    upstream = Upstream(FIXTURE_UPSTREAM, fail=400)
+    with forward_client(candidates, upstream, max_ttft=None) as client:
+        assert chat(client).status_code == 400
+        engine = client.app.state.engine
+        assert engine.cooling() == set()  # every model failed, so the request itself was the problem

@@ -154,6 +154,14 @@ reply = client.chat.completions.create(
 
 Every routed reply carries the decision in a `rightsize` field and in `X-RightSize-*` headers (task, difficulty, model, saving). `GET /stats` returns the running totals: requests routed and footprint avoided since start. Other model names are passed through unchanged in forward mode.
 
+Built for real traffic:
+
+- **Fallback.** If the upstream refuses the chosen model (blocked in your region, missing, rate-limited or down), the proxy retries with the next-greenest model that meets the floor, up to two fallbacks, and lists them in `rightsize.fallbacks`. A model refused for access reasons is skipped for an hour, but only after another model has succeeded, so a malformed request never blacklists models.
+- **Small token limits.** When a client sets `max_tokens` below 1,024, models that think before answering are skipped: they can spend the whole budget on hidden reasoning and return an empty reply. A model counts as thinking when it is a reasoning variant or the dataset's time to first answer token is 5 seconds or more.
+- **`.env` support.** `serve` reads `AI_GATEWAY_API_KEY` and the variables below from a `.env` file in the working directory (git-ignored), without overriding variables already set.
+
+Tested live through Vercel AI Gateway: the gateway served 32 of the 55 models in the latest snapshot; an easy factual question went to GPT-4o (about 82% less carbon than the best usable model), a coding request to GPT-4.1 mini (59% less), and when Llama 4 Maverick was blocked in the caller's region the proxy fell back to Llama 4 Scout (76% less).
+
 | Variable | Default | Purpose |
 |---|---|---|
 | `AI_GATEWAY_API_KEY` | not set | Upstream key; enables forward mode |
@@ -216,6 +224,7 @@ rightsize/            Python package
   service.py          shared entry points for the app and the CLI
   cli.py              command-line interface (python -m rightsize)
   proxy.py            OpenAI-compatible routing proxy (python -m rightsize serve)
+  envfile.py          minimal .env loader for local settings
   ecolabel.py         A-to-E eco-label (cross-efficiency DEA)
   report.py           PDF and CSV footprint report for a team plan
   pipeline.py         end-to-end run that writes results/
