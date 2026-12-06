@@ -3,149 +3,320 @@
 A transparent keyword scorer in English and French. It costs nothing to run (no extra model call), which matters for a
 tool whose purpose is to reduce the footprint of AI use. Every decision lists the words that triggered it, so a user
 can see why a task was chosen and override it.
+
+Accuracy is measured on a held-out set of labelled prompts (``data/router_eval/test.csv``) that was never used to tune
+the keywords; ``data/router_eval/dev.csv`` is the set used for tuning. See ``evaluate``.
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from rightsize import config as C
 
+# Words and phrases per task, with a weight. Matching is case-insensitive on whole words; a trailing "*" matches any
+# word that starts with the stem (for example "rédig*" matches "rédige" and "rédiger").
 KEYWORDS: dict[str, dict[str, float]] = {
     "coding": {
         "code": 2,
+        "coding": 2,
         "function": 2,
+        "method": 1.5,
+        "class": 1,
+        "variable": 2,
+        "loop": 2,
+        "array": 2,
         "bug": 2,
-        "debug": 3,
+        "debug*": 3,
+        "fix the": 1,
+        "error": 1,
+        "exception": 2,
+        "stack trace": 3,
+        "compile*": 2,
+        "refactor*": 3,
+        "unit test*": 3,
+        "regex": 3,
+        "json": 2,
+        "parse": 1.5,
+        "query": 1.5,
+        "endpoint": 2,
         "python": 3,
         "javascript": 3,
         "typescript": 3,
         "java": 2,
+        "golang": 3,
+        "in go": 2,
+        "rust": 2,
+        "c++": 3,
+        "c#": 3,
+        "php": 3,
+        "ruby": 2,
+        "kotlin": 3,
+        "swift": 2,
         "sql": 3,
-        "api": 1.5,
-        "refactor": 3,
-        "compile": 2,
-        "stack trace": 3,
-        "exception": 2,
-        "regex": 3,
-        "class": 1,
-        "unit test": 3,
-        "script": 2,
+        "html": 3,
+        "css": 3,
+        "bash": 2,
+        "react": 2,
+        "vue": 2,
+        "angular": 2,
+        "django": 3,
+        "flask": 3,
+        "node": 2,
+        "docker": 2,
+        "git": 2,
+        "mypy": 3,
+        "type hints": 3,
+        "list comprehension": 3,
+        "binary search": 3,
+        "frontend": 2,
+        "backend": 2,
         "fonction": 2,
+        "boucle": 2,
+        "requête": 1.5,
         "programme": 2,
         "erreur": 1,
-        "react": 2,
-        "docker": 2,
+        "corrige": 1,
+        "test unitaire": 3,
     },
     "agentic": {
         "agent": 3,
+        "agents": 3,
         "tool": 2,
-        "workflow": 2,
-        "automate": 3,
-        "terminal": 3,
-        "shell": 2,
-        "command line": 3,
-        "step by step plan": 2,
-        "browse": 2,
-        "call the api": 3,
-        "multi-step": 3,
-        "automatiser": 3,
+        "tools": 2,
         "outil": 2,
+        "workflow": 3,
+        "automate*": 3,
+        "automatis*": 3,
+        "terminal": 3,
+        "shell": 2.5,
+        "command line": 3,
+        "commands": 1.5,
+        "multi-step": 3,
+        "pipeline": 2,
+        "step by step": 1.5,
+        "steps": 1.5,
+        "execute": 2,
+        "run the": 1.5,
+        "fetch": 2,
+        "upload": 2,
+        "download": 2,
+        "scrape*": 3,
+        "browse": 2,
+        "call the": 2,
+        "apis": 2,
+        "api": 1,
+        "every night": 2.5,
+        "schedule*": 2,
+        "monitor*": 2,
+        "deploy*": 2,
+        "migrate": 2,
+        "rename": 2,
+        "publie": 1.5,
+        "slack": 2,
+        "inbox": 2,
+        "tickets": 2,
+        "one by one": 2,
+        "and email it": 2,
+        "save the results": 2,
+        "update the sheet": 2,
     },
     "math": {
-        "solve": 2,
-        "equation": 3,
+        "solve": 2.5,
+        "résoudre": 2.5,
+        "equation*": 3,
+        "équation*": 3,
         "integral": 3,
+        "intégrale": 3,
         "derivative": 3,
+        "dérivée": 3,
         "probability": 3,
+        "probabilité": 3,
         "proof": 3,
         "prove": 3,
+        "démontrer": 3,
         "calculate": 2,
+        "calcule*": 2,
         "compute": 1.5,
         "theorem": 3,
-        "matrix": 2,
+        "matrix": 2.5,
+        "eigenvalue*": 3,
         "statistics": 2,
-        "résoudre": 2,
-        "calculer": 2,
-        "démontrer": 3,
-        "intégrale": 3,
-        "probabilité": 3,
+        "standard deviation": 3,
+        "variance": 3,
+        "mean": 1,
+        "median": 2.5,
+        "expected value": 3,
+        "dice": 3,
+        "coin": 2,
+        "how many ways": 3,
+        "irrational": 3,
+        "prime": 2,
+        "monthly payment": 2.5,
+        "per year": 1,
+        "système d'équations": 3,
+        "au carré": 2,
+        "for x": 3,
     },
     "reasoning": {
         "analyze": 2,
         "analyse": 2,
-        "why": 1,
+        "analyser": 2,
+        "why": 1.5,
+        "pourquoi": 1.5,
         "explain": 1,
+        "expliquer": 1,
         "compare": 2,
-        "trade-off": 2,
+        "comparer": 2,
+        "trade-off*": 3,
         "evaluate": 2,
+        "assess": 2,
         "hypothesis": 3,
         "scientific": 3,
         "physics": 3,
         "chemistry": 3,
         "biology": 3,
         "root cause": 3,
-        "pourquoi": 1,
-        "expliquer": 1,
-        "comparer": 2,
-        "analyser": 2,
+        "causes": 2,
+        "causality": 3,
+        "risks": 2,
+        "risques": 2,
+        "strategy": 2,
+        "stratégie": 2,
+        "forces et faiblesses": 3,
+        "pros and cons": 3,
+        "for and against": 3,
+        "advantages": 2,
+        "avantages": 2,
+        "drop": 1.5,
+        "baisse": 1.5,
+        "higher": 1,
+        "versus": 2,
+        "vs": 1.5,
     },
     "writing": {
         "write": 2,
-        "email": 3,
         "rewrite": 3,
         "rephrase": 3,
+        "reformule*": 3,
         "translate": 3,
-        "summary": 1,
-        "tone": 2,
+        "tradui*": 3,
+        "draft": 3,
+        "email": 2,
+        "e-mail": 2,
+        "courriel": 3,
         "letter": 3,
+        "lettre": 3,
+        "note": 1.5,
         "post": 1.5,
         "blog": 3,
-        "format": 1.5,
-        "bullet points": 2,
-        "rédiger": 3,
-        "écrire": 2,
-        "traduire": 3,
-        "reformuler": 3,
-        "lettre": 3,
-        "courriel": 3,
+        "article": 2,
+        "tone": 2.5,
+        "ton": 1.5,
+        "polite": 2,
+        "formal": 2,
+        "friendlier": 3,
+        "bullet points": 3,
+        "rédig*": 3,
+        "écri*": 2,
+        "annonce": 2.5,
+        "description": 1.5,
+        "apology": 3,
+        "sound": 1.5,
+        "linkedin": 3,
+        "message": 1.5,
+        "paragraph": 2.5,
     },
     "long_context": {
         "document": 2,
+        "documents": 2,
         "pdf": 3,
         "contract": 3,
-        "transcript": 3,
-        "report attached": 3,
-        "long file": 3,
-        "these pages": 3,
-        "entire": 1.5,
-        "whole file": 3,
-        "attached": 2,
         "contrat": 3,
-        "rapport": 1.5,
+        "transcript": 3,
+        "attached": 2.5,
         "pièce jointe": 3,
+        "entire": 2,
+        "whole": 2,
+        "full": 1,
+        "complet": 1.5,
+        "report": 1.5,
+        "rapport": 1.5,
+        "summari*": 2,
+        "résume": 2,
+        "log file": 3,
+        "manual": 2,
+        "these pages": 3,
+        "research paper": 3,
+        "codebase": 2.5,
+        "terms and conditions": 3,
+        "policy": 1.5,
+        "every mention": 3,
+        "every clause": 3,
     },
     "factual": {
-        "who": 1.5,
-        "when": 1.5,
-        "what is": 2,
+        "who": 2,
+        "qui": 1.5,
+        "when": 2,
+        "quand": 2,
+        "what is the": 1.5,
+        "what does": 1.5,
+        "stand for": 3,
         "fact": 2,
         "capital of": 3,
+        "capitale": 3,
         "history": 2,
-        "define": 2,
-        "definition": 2,
-        "source": 1.5,
+        "define": 2.5,
+        "definition": 2.5,
+        "définition": 2.5,
+        "qu'est-ce": 2.5,
         "true or false": 3,
-        "qui": 1,
-        "quand": 1.5,
-        "qu'est-ce": 2,
-        "définition": 2,
+        "population of": 3,
+        "currency": 3,
+        "monnaie": 3,
+        "quelle est": 1.5,
+        "painted": 3,
+        "invented": 3,
+        "inventé": 3,
+        "founded": 3,
+        "fondée": 3,
+        "released": 2,
+        "wrote": 2.5,
+        "boiling point": 3,
+        "tallest": 3,
+        "largest": 2.5,
     },
 }
 
+# Structural patterns that keywords miss, with the task they point to and a weight.
+PATTERNS: list[tuple[str, str, float, str]] = [
+    ("long_context", r"\b\d{2,4}[- ]?(?:page|pages)\b", 4.0, "page count"),
+    ("long_context", r"\b(?:two|three|\d+)[- ]hour\b.*\btranscript\b", 2.0, "long transcript"),
+    ("math", r"\d\s*[a-z]?\s*(?:\^|\*\*)\s*\d|\b\d+\s*x\b|\bx\s*[-+*/=]|=\s*-?\d", 3.0, "equation"),
+    ("math", r"\b\d+(?:\.\d+)?\s*%\s*(?:per year|par an|interest)", 2.0, "rate"),
+    ("coding", r"```|\bdef |\bimport |;\s*$|\{\s*$|\b\w+\(\)", 4.0, "code"),
+    ("coding", r"\b(?:500|404|403)\b.*\berror\b|\berror\b.*\b(?:500|404|403)\b", 2.0, "HTTP error"),
+]
+
 LONG_HINTS = ("detailed", "in depth", "comprehensive", "full report", "essay", "article", "détaillé", "complet")
 SHORT_HINTS = ("short", "brief", "one line", "one sentence", "yes or no", "tl;dr", "quick", "court", "bref")
+MIN_SCORE = 1.5
+
+
+def _compile(word: str) -> re.Pattern[str]:
+    if word.endswith("*"):
+        return re.compile(rf"(?<![\w-]){re.escape(word[:-1])}\w*", re.IGNORECASE)
+    return re.compile(rf"(?<![\w-]){re.escape(word)}(?![\w-])", re.IGNORECASE)
+
+
+_KEYWORD_RE = {
+    task: [(word, weight, _compile(word)) for word, weight in words.items()] for task, words in KEYWORDS.items()
+}
+_PATTERN_RE = [
+    (task, re.compile(rx, re.IGNORECASE | re.MULTILINE), weight, label) for task, rx, weight, label in PATTERNS
+]
 
 
 @dataclass
@@ -163,14 +334,15 @@ class RouteDecision:
 def _score(text: str) -> tuple[dict[str, float], dict[str, list[str]]]:
     scores: dict[str, float] = {}
     matches: dict[str, list[str]] = {}
-    for task, words in KEYWORDS.items():
-        for word, weight in words.items():
-            if re.search(rf"(?<![\w-]){re.escape(word)}(?![\w-])", text):
+    for task, entries in _KEYWORD_RE.items():
+        for word, weight, pattern in entries:
+            if pattern.search(text):
                 scores[task] = scores.get(task, 0.0) + weight
-                matches.setdefault(task, []).append(word)
-    if "```" in text or re.search(r"\bdef |\bimport |;\s*$|\{\s*$", text, re.MULTILINE):
-        scores["coding"] = scores.get("coding", 0.0) + 4
-        matches.setdefault("coding", []).append("code block")
+                matches.setdefault(task, []).append(word.rstrip("*"))
+    for task, pattern, weight, label in _PATTERN_RE:
+        if pattern.search(text):
+            scores[task] = scores.get(task, 0.0) + weight
+            matches.setdefault(task, []).append(label)
     return scores, matches
 
 
@@ -191,14 +363,39 @@ def estimate_length(text: str) -> str:
 
 def route(prompt: str) -> RouteDecision:
     """Classify a prompt into one of the RightSize tasks (``general`` when nothing stands out)."""
-    text = (prompt or "").lower()
+    text = prompt or ""
     scores, matches = _score(text)
     length = estimate_length(text)
     if not scores:
         return RouteDecision("general", 0.0, length, {})
     total = sum(scores.values())
     task, best = max(scores.items(), key=lambda item: item[1])
-    confidence = best / total if total else 0.0
-    if best < 2:
+    confidence = round(best / total, 2) if total else 0.0
+    if best < MIN_SCORE:
         return RouteDecision("general", confidence, length, matches)
-    return RouteDecision(task, round(confidence, 2), length, matches)
+    return RouteDecision(task, confidence, length, matches)
+
+
+def evaluate(path: str | Path) -> dict:
+    """Accuracy of ``route`` on a labelled CSV with columns ``task``, ``lang`` and ``prompt``.
+
+    Returns overall accuracy, accuracy per task and per language, the number of prompts, and the misrouted prompts.
+    """
+    import pandas as pd
+
+    frame = pd.read_csv(path, encoding="utf-8")
+    missing = {"task", "lang", "prompt"} - set(frame.columns)
+    if missing:
+        raise ValueError(f"{path} is missing columns: {sorted(missing)}")
+    unknown = set(frame["task"]) - set(C.TASKS)
+    if unknown:
+        raise ValueError(f"{path} contains unknown tasks: {sorted(unknown)}")
+    frame["predicted"] = frame["prompt"].map(lambda p: route(p).task)
+    frame["correct"] = frame["predicted"] == frame["task"]
+    return {
+        "n": int(len(frame)),
+        "accuracy": float(frame["correct"].mean()),
+        "by_task": frame.groupby("task")["correct"].mean().round(3).to_dict(),
+        "by_lang": frame.groupby("lang")["correct"].mean().round(3).to_dict(),
+        "errors": frame.loc[~frame["correct"], ["task", "predicted", "prompt"]].to_dict("records"),
+    }

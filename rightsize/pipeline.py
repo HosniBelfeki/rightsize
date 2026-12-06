@@ -24,6 +24,7 @@ from rightsize import config as C
 from rightsize import data as D
 from rightsize import forecast as F
 from rightsize import quality as Q
+from rightsize import router as R
 
 log = logging.getLogger("rightsize.pipeline")
 
@@ -99,6 +100,12 @@ def main(argv: list[str] | None = None) -> int:
             "error_reduction_pct": report.improvement * 100,
             "held_out_cells": report.n_cells,
         },
+    )
+
+    # 2b. Router accuracy: the test set was never used to tune the keywords; the dev set was.
+    _write_json(
+        "router_eval.json",
+        {split: R.evaluate(C.ROUTER_EVAL_DIR / f"{split}.csv") for split in ("test", "dev")},
     )
 
     # 3. DriftGuard: time-based hold-out evaluation, then a final model trained on all live data

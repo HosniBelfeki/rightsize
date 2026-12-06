@@ -133,3 +133,9 @@ def test_cautious_mode_penalises_uncertain_estimates(cand):
     cautious = O.recommend(cand, "coding", O.Constraints(0.9, 30), "energy", "cautious")
     assert expected.choice[C.MODEL] == "Mid"
     assert cautious.choice[C.MODEL] != "Mid"
+
+
+def test_router_accuracy_on_held_out_set():
+    report = R.evaluate(C.ROUTER_EVAL_DIR / "test.csv")
+    assert report["n"] == 80
+    assert report["accuracy"] >= 0.9  # regression guard; 0.975 when the keywords were frozen

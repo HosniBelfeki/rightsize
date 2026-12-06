@@ -10,6 +10,7 @@ DATA_DIR = ROOT / "data"
 RAW_CSV = DATA_DIR / "master_environmental_dataset.csv"
 RAW_PARQUET = DATA_DIR / "master_environmental_dataset.parquet"
 PROCESSED = DATA_DIR / "processed" / "snapshots.parquet"
+ROUTER_EVAL_DIR = DATA_DIR / "router_eval"
 RESULTS_DIR = ROOT / "results"
 MODELS_DIR = ROOT / "models"
 
