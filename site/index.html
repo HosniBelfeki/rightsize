@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RightSize: right-size every AI request</title>
+    <meta
+      name="description"
+      content="RightSize picks, for every AI request, the model with the smallest energy, carbon and water footprint that still meets your quality bar, and keeps the choice up to date as footprints drift."
+    />
+    <meta name="theme-color" content="#06140f" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2306140f'/%3E%3Crect x='7' y='17' width='4' height='8' rx='2' fill='%239db8aa'/%3E%3Crect x='14' y='11' width='4' height='14' rx='2' fill='%2345e3a1'/%3E%3Crect x='21' y='6' width='4' height='19' rx='2' fill='%239db8aa'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;1,9..144,600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="index.html" aria-label="RightSize home">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <rect width="32" height="32" rx="8" fill="#0b2119" />
+            <rect x="7" y="17" width="4" height="8" rx="2" fill="#9db8aa" />
+            <rect x="14" y="11" width="4" height="14" rx="2" fill="#45e3a1" />
+            <rect x="21" y="6" width="4" height="19" rx="2" fill="#9db8aa" />
+          </svg>
+          RightSize
+        </a>
+        <nav class="nav-links" aria-label="Main">
+          <a class="hide-sm" href="#how">How it works</a>
+          <a class="hide-sm" href="#results">Results</a>
+          <a class="hide-sm" href="#proxy">Proxy</a>
+          <a href="self-hosting.html">Self-host</a>
+          <a class="btn btn-ghost btn-sm" href="https://github.com/HosniBelfeki/rightsize">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main">
+      <!-- Hero -->
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="wrap hero-grid">
+          <div>
+            <span class="eyebrow"><span class="dot"></span>Sustainable AI, without the quality trade-off</span>
+            <h1 id="hero-title">Right-size <em>every</em> AI&nbsp;request.</h1>
+            <p class="lede">
+              RightSize sends each request to the model with the <strong>smallest energy, carbon and water footprint</strong>
+              that still meets your quality bar, and re-checks that choice every week as footprints drift.
+            </p>
+            <div class="cta-row">
+              <a class="btn btn-primary" href="self-hosting.html">
+                Run it locally
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+              </a>
+              <a class="btn btn-ghost" href="https://github.com/HosniBelfeki/rightsize">View the code</a>
+            </div>
+            <div class="hero-proof">
+              <span>OpenAI-compatible</span>
+              <span>No GPU, no API key to try</span>
+              <span>MIT licence</span>
+            </div>
+          </div>
+
+          <div class="demo" aria-label="Example routing decisions">
+            <div class="demo-bar">
+              <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="endpoint">POST /v1/chat/completions · model: rightsize/auto</span>
+            </div>
+            <div class="demo-body" aria-live="polite">
+              <div class="demo-label">Request</div>
+              <div class="prompt"><span id="demo-prompt"></span><span class="caret" aria-hidden="true"></span></div>
+              <div class="chips" id="demo-chips"></div>
+              <div class="compare">
+                <div>
+                  <div class="row-label">
+                    <span class="name"><span id="demo-base-name">&nbsp;</span><span class="tag">best usable model</span></span>
+                    <span class="val" id="demo-base-val"></span>
+                  </div>
+                  <div class="track"><div class="fill base" id="demo-base-bar"></div></div>
+                </div>
+                <div>
+                  <div class="row-label">
+                    <span class="name"><span id="demo-pick-name">&nbsp;</span><span class="tag">RightSize pick</span></span>
+                    <span class="val" id="demo-pick-val"></span>
+                  </div>
+                  <div class="track"><div class="fill pick" id="demo-pick-bar"></div></div>
+                </div>
+              </div>
+              <div class="verdict" id="demo-verdict">
+                <span class="big" id="demo-big"></span>
+                <span class="note" id="demo-note"></span>
+              </div>
+            </div>
+            <div class="demo-steps" id="demo-steps" role="group" aria-label="Choose an example"></div>
+            <p class="demo-caption">Real decisions from the proxy (dry run, latest dataset snapshot). gCO₂e per query, modelled estimates.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Stats -->
+      <div class="stats" aria-label="Backtest headline results">
+        <div class="wrap">
+          <div class="stat-grid">
+            <div class="stat"><div class="num">59%</div><div class="lbl">less CO₂ than the best model for each task</div></div>
+            <div class="stat"><div class="num">95%</div><div class="lbl">of that model's quality kept</div></div>
+            <div class="stat"><div class="num">0</div><div class="lbl">weekly decisions below the quality floor</div></div>
+            <div class="stat"><div class="num">2%</div><div class="lbl">from a hindsight oracle that knows the future</div></div>
+          </div>
+          <p class="fine">
+            Walk-forward backtest on the MindShift 3.0 dataset: 29 weeks × 8 tasks, October 2025 to May 2026. Every week each
+            policy chooses using only the data available that day and is scored on the following week's real footprint.
+          </p>
+        </div>
+      </div>
+
+      <!-- Problem -->
+      <section id="problem" aria-labelledby="problem-title">
+        <div class="wrap split">
+          <div class="reveal">
+            <span class="kicker">The problem</span>
+            <h2 id="problem-title">Most teams pay for intelligence they don't use.</h2>
+            <p class="section-head" style="margin: 0">
+              The default is the biggest model at the highest reasoning effort, for every task, every time. Nobody sees the
+              footprint, so nobody manages it.
+            </p>
+            <ul class="points">
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M5 10l7-7 7 7" /></svg>
+                <span><b>Footprints differ by more than 100× between models</b> in the dataset, from a fraction of a watt-hour to tens of watt-hours per answer.</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4" /></svg>
+                <span><b>They also move week to week.</b> The same model and answer length swings by a median 2.5× between its lowest and highest day, so a choice made once goes stale.</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+                <span><b>Reasoning effort is a hidden lever.</b> The same model at a lower effort is often the cheapest saving a team can make.</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="versus reveal" aria-label="Energy per answer, GPT-5 high versus GPT-5 mini medium">
+            <div class="versus-row">
+              <div class="versus-head"><b>GPT-5 (high)</b><span>21.7 Wh</span></div>
+              <div class="vbar"><i class="hot" style="width: 100%"></i></div>
+              <div class="versus-sub">Intelligence Index 45</div>
+            </div>
+            <div class="versus-row">
+              <div class="versus-head"><b>GPT-5 mini (medium)</b><span>2.9 Wh</span></div>
+              <div class="vbar"><i class="cool" style="width: 13.4%"></i></div>
+              <div class="versus-sub">Intelligence Index 39</div>
+            </div>
+            <div class="versus-foot">
+              <span class="x">7.4×</span>
+              <p>more energy per answer for 6 points of Intelligence Index. Most requests don't need the difference.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- How it works -->
+      <section id="how" class="alt" aria-labelledby="how-title">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <span class="kicker">How it works</span>
+            <h2 id="how-title">From 60,000 rows of data to one decision per request.</h2>
+            <p>
+              RightSize turns daily snapshots of 82 commercial models into a recommendation you can defend: which model, at
+              which reasoning effort, for which task, under your quality, latency and footprint limits.
+            </p>
+          </div>
+          <div class="steps">
+            <article class="step reveal">
+              <span class="n">01</span>
+              <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M6 12h12M10 18h4" /></svg></div>
+              <h3>Clean</h3>
+              <p>Parse 59,926 rows, remove duplicates, merge aliases, and detect the period where values stop changing so no model trains on dead data.</p>
+              <div class="tech">pandas</div>
+            </article>
+            <article class="step reveal">
+              <span class="n">02</span>
+              <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z" /></svg></div>
+              <h3>Score quality per task</h3>
+              <p>Map 8 tasks to their benchmarks (coding, maths, agents, long documents…). Missing scores are filled by a model with 58% lower error than a column average.</p>
+              <div class="tech">scikit-learn · Bayesian ridge</div>
+            </article>
+            <article class="step reveal">
+              <span class="n">03</span>
+              <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4v5c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V7z" /><path d="M9 12l2 2 4-4" /></svg></div>
+              <h3>Price the risk</h3>
+              <p><b>DriftGuard</b> gives every model a calibrated upper bound on next week's footprint, so plans hold even for volatile models.</p>
+              <div class="tech">quantile boosting · conformal</div>
+            </article>
+            <article class="step reveal">
+              <span class="n">04</span>
+              <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="18" r="2.5" /><path d="M8.5 6H14a4 4 0 0 1 4 4v5.5" /></svg></div>
+              <h3>Decide and route</h3>
+              <p>Per request: the greenest model above the quality floor. Per team: a linear programme that splits traffic under a footprint budget.</p>
+              <div class="tech">SciPy HiGHS · FastAPI</div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Results -->
+      <section id="results" aria-labelledby="results-title">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <span class="kicker">Evidence</span>
+            <h2 id="results-title">Tested week by week, with no look-ahead.</h2>
+            <p>Every policy chose one model per task each week and was scored on the footprint that really followed. The oracle cheats by knowing the future: it marks the ceiling.</p>
+          </div>
+          <div class="results-grid">
+            <figure class="chart reveal" style="margin: 0">
+              <p class="chart-title">CO₂ avoided vs. the best model for each task</p>
+              <p class="chart-sub">Average over 29 weeks and 8 tasks · quality floor 90% · first token within 30 s · 1,000-token answers</p>
+              <div class="bars" role="list">
+                <div class="bar-row" role="listitem">
+                  <span class="bar-name">One flagship for everything</span>
+                  <div class="bar-track"><div class="bar-fill weak" style="width: 24.3%">17%</div></div>
+                </div>
+                <div class="bar-row" role="listitem">
+                  <span class="bar-name">RightSize, chosen once</span>
+                  <div class="bar-track"><div class="bar-fill" style="width: 69.9%">49%</div></div>
+                </div>
+                <div class="bar-row" role="listitem">
+                  <span class="bar-name">RightSize, weekly</span>
+                  <div class="bar-track"><div class="bar-fill" style="width: 85%">59.5%</div></div>
+                </div>
+                <div class="bar-row" role="listitem">
+                  <span class="bar-name hl">RightSize, weekly + DriftGuard</span>
+                  <div class="bar-track"><div class="bar-fill hl" style="width: 84.7%">59.3%</div></div>
+                </div>
+                <div class="bar-row" role="listitem">
+                  <span class="bar-name">Hindsight oracle (ceiling)</span>
+                  <div class="bar-track"><div class="bar-fill ghost" style="width: 85.7%">60%</div></div>
+                </div>
+              </div>
+              <div class="chart-axis" aria-hidden="true"><span>0%</span><span>35%</span><span>70%</span></div>
+              <figcaption class="chart-note">Source: <code>results/backtest_summary.csv</code>. Savings hold from 19% (95% floor) to 83% (no latency cap) in the sensitivity analysis, with zero quality-floor breaches in every scenario.</figcaption>
+            </figure>
+
+            <div class="takeaways">
+              <div class="takeaway reveal">
+                <div class="t-num warn">−45%</div>
+                <p><b>One flagship is not enough.</b> It saves 17% on average, but in its worst week it emits 45% <em>more</em> than the baseline.</p>
+              </div>
+              <div class="takeaway reveal">
+                <div class="t-num warn">18% → 0</div>
+                <p><b>Weekly refresh matters.</b> A choice made once falls below the quality floor in 18% of decisions as better models arrive. Weekly: none.</p>
+              </div>
+              <div class="takeaway reveal">
+                <div class="t-num good">54% → 14%</div>
+                <p><b>DriftGuard keeps plans honest.</b> Same savings, but the real footprint exceeds the planned one in 14% of weeks instead of 54%.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Proxy -->
+      <section id="proxy" class="proxy" aria-labelledby="proxy-title">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <span class="kicker">Routing proxy</span>
+            <h2 id="proxy-title">Change one line. Every request is right-sized.</h2>
+            <p>RightSize speaks the OpenAI API. Point any OpenAI client at it and ask for <code style="background: rgba(255,255,255,.06); border-color: var(--night-line); color: var(--night-ink)">rightsize/auto</code>: it detects the task, difficulty and answer length of each request and routes it.</p>
+          </div>
+          <div class="proxy-grid">
+            <div class="reveal" style="min-width: 0">
+              <div class="code">
+                <div class="code-head"><span>app.py</span><button class="copy" type="button">Copy</button></div>
+<pre><span class="k">from</span> openai <span class="k">import</span> OpenAI
+
+client = OpenAI(
+    <span class="hl">base_url=<span class="s">"http://127.0.0.1:8787/v1"</span></span>,  <span class="c"># the only change</span>
+    api_key=<span class="s">"local"</span>,
+)
+reply = client.chat.completions.create(
+    <span class="hl">model=<span class="s">"rightsize/auto"</span></span>,  <span class="c"># or rightsize/coding</span>
+    messages=[{<span class="s">"role"</span>: <span class="s">"user"</span>, <span class="s">"content"</span>: <span class="s">"Fix this bug"</span>}],
+)
+<span class="k">print</span>(reply.rightsize)  <span class="c"># task, difficulty, model, saving</span></pre>
+              </div>
+              <div class="modes">
+                <div class="mode"><b>Dry run · default</b><span>No key, no model call. The reply explains the decision and the estimated saving.</span></div>
+                <div class="mode"><b>Forward</b><span>With an AI Gateway key, the request goes to the chosen model. Streaming supported.</span></div>
+              </div>
+            </div>
+
+            <ul class="feature-list reveal">
+              <li>
+                <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg></span>
+                <div><b>Difficulty-aware quality floor</b><span>Easy requests need 80% of the best model's quality, medium 90%, hard 95%. Hard prompts stay close to the best model.</span></div>
+              </li>
+              <li>
+                <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" /></svg></span>
+                <div><b>Automatic fallback</b><span>If the chosen model is refused or down, the next-greenest qualifying model answers instead.</span></div>
+              </li>
+              <li>
+                <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></svg></span>
+                <div><b>Carbon and dollars together</b><span>The balanced objective weighs footprint and price, and a budget cap stops spending when it is reached.</span></div>
+              </li>
+              <li>
+                <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg></span>
+                <div><b>Private by default</b><span>Listens on your machine only, never logs prompts, and requires a token before it accepts network traffic.</span></div>
+              </li>
+              <li>
+                <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18" /><path d="M7 15l4-4 3 3 5-6" /></svg></span>
+                <div><b>Observable</b><span><code style="background: rgba(255,255,255,.06); border-color: var(--night-line); color: var(--night-ink)">X-RightSize-*</code> headers on every reply and running totals of footprint avoided at <code style="background: rgba(255,255,255,.06); border-color: var(--night-line); color: var(--night-ink)">/stats</code>.</span></div>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- CTA -->
+      <section class="cta" aria-labelledby="cta-title">
+        <div class="wrap">
+          <div class="cta-card reveal">
+            <span class="kicker" style="color: var(--mint)">Self-host</span>
+            <h2 id="cta-title">Running in about three minutes.</h2>
+            <p>Python 3.11 or later. No GPU, no API key, no database. The dataset and results ship with the repository.</p>
+            <div class="code">
+              <div class="code-head"><span>terminal</span><button class="copy" type="button">Copy</button></div>
+<pre>git clone https://github.com/HosniBelfeki/rightsize.git
+cd rightsize && python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+python -m rightsize serve   <span class="c"># proxy on http://127.0.0.1:8787/v1</span></pre>
+            </div>
+            <div class="cta-row">
+              <a class="btn btn-primary" href="self-hosting.html">Read the self-hosting guide</a>
+              <a class="btn btn-ghost" href="https://github.com/HosniBelfeki/rightsize">Star on GitHub</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="wrap">
+        <p>
+          RightSize is MIT licensed. Built for MindShift 3.0 (GDSC ENET'Com) on <code>master_environmental_dataset.csv</code>.
+          Footprints are modelled estimates from the dataset, not meter readings; benchmarks approximate real task quality.
+        </p>
+        <nav aria-label="Footer">
+          <a href="self-hosting.html">Self-hosting</a>
+          <a href="https://github.com/HosniBelfeki/rightsize/blob/main/docs/METHODOLOGY.md">Methodology</a>
+          <a href="https://github.com/HosniBelfeki/rightsize">GitHub</a>
+        </nav>
+      </div>
+    </footer>
+
+    <script src="app.js"></script>
+    <script>
+      // Hero demo: cycles through real dry-run decisions from the proxy (latest dataset snapshot).
+      (function () {
+        "use strict";
+        var examples = [
+          {
+            prompt: "What is the capital of Tunisia?",
+            chips: ["Factual Q&A", "easy", "floor 80%"],
+            base: { name: "Claude 4 Sonnet", value: 1.532 },
+            pick: { name: "Grok 3 mini Reasoning (high)", value: 0.14 },
+            big: "−91% CO₂",
+            note: "Easy question: a small model keeps 97% of the quality.",
+          },
+          {
+            prompt: "Debug this Python function, it raises a KeyError when the user id is missing",
+            chips: ["Coding", "medium", "floor 90%"],
+            base: { name: "o4-mini (high)", value: 1.698 },
+            pick: { name: "Gemini 2.5 Pro (AI Studio)", value: 0.515 },
+            big: "−70% CO₂",
+            note: "Same coding job at 92.5% of the best model's score.",
+          },
+          {
+            prompt: "Prove step by step that the square root of 2 is irrational",
+            chips: ["Mathematics", "hard", "floor 95%"],
+            base: { name: "Kimi K2 Thinking", value: 1.659 },
+            pick: { name: "Kimi K2 Thinking", value: 1.659 },
+            big: "Keeps the best",
+            note: "Hard request: no cheaper model is good enough, so RightSize does not downgrade.",
+          },
+        ];
+        var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        var $ = function (id) {
+          return document.getElementById(id);
+        };
+        var steps = $("demo-steps");
+        var timers = [];
+        var current = 0;
+        var clear = function () {
+          timers.forEach(clearTimeout);
+          timers = [];
+        };
+        var later = function (fn, ms) {
+          timers.push(setTimeout(fn, reduced ? 0 : ms));
+        };
+
+        examples.forEach(function (_, i) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.setAttribute("aria-label", "Example " + (i + 1));
+          b.addEventListener("click", function () {
+            show(i);
+          });
+          steps.appendChild(b);
+        });
+
+        function show(i) {
+          clear();
+          current = i;
+          var ex = examples[i];
+          Array.prototype.forEach.call(steps.children, function (b, j) {
+            b.setAttribute("aria-current", j === i ? "true" : "false");
+          });
+          var promptEl = $("demo-prompt");
+          var chips = $("demo-chips");
+          chips.innerHTML = "";
+          $("demo-verdict").classList.remove("show");
+          $("demo-base-bar").style.width = "0";
+          $("demo-pick-bar").style.width = "0";
+          $("demo-base-name").textContent = ex.base.name;
+          $("demo-pick-name").textContent = ex.pick.name;
+          $("demo-base-val").textContent = "";
+          $("demo-pick-val").textContent = "";
+
+          if (reduced) {
+            promptEl.textContent = ex.prompt;
+          } else {
+            promptEl.textContent = "";
+            var n = 0;
+            (function type() {
+              n += 1;
+              promptEl.textContent = ex.prompt.slice(0, n);
+              if (n < ex.prompt.length) timers.push(setTimeout(type, 22));
+            })();
+          }
+          var t0 = reduced ? 0 : ex.prompt.length * 22 + 250;
+          ex.chips.forEach(function (label, k) {
+            later(function () {
+              var c = document.createElement("span");
+              c.className = "chip" + (k === 0 ? "" : " muted");
+              c.textContent = label;
+              chips.appendChild(c);
+              requestAnimationFrame(function () {
+                c.classList.add("show");
+              });
+            }, t0 + k * 180);
+          });
+          later(function () {
+            var max = Math.max(ex.base.value, ex.pick.value);
+            $("demo-base-bar").style.width = (ex.base.value / max) * 100 + "%";
+            $("demo-pick-bar").style.width = Math.max((ex.pick.value / max) * 100, 3) + "%";
+            $("demo-base-val").textContent = ex.base.value.toFixed(2) + " g";
+            $("demo-pick-val").textContent = ex.pick.value.toFixed(2) + " g";
+          }, t0 + 650);
+          later(function () {
+            $("demo-big").textContent = ex.big;
+            $("demo-note").textContent = ex.note;
+            $("demo-verdict").classList.add("show");
+          }, t0 + 1500);
+          if (!reduced) {
+            later(function () {
+              show((current + 1) % examples.length);
+            }, t0 + 5200);
+          }
+        }
+        show(0);
+      })();
+    </script>
+  </body>
+</html>
