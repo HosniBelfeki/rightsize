@@ -357,3 +357,47 @@ def test_dry_run_falls_back_to_carbon(candidates):
     with TestClient(P.create_app(P.ProxySettings(objective="cost"), candidates_fn=candidates)) as client:
         meta = chat(client).json()["rightsize"]
     assert meta["objective"] == "carbon" and meta["est_cost_usd"] is None
+
+
+def test_quality_floor_override(candidates):
+    with TestClient(P.create_app(P.ProxySettings(quality_floor=0.5), candidates_fn=candidates)) as client:
+        meta = chat(client, "Prove this sorting function is correct, step by step", model="rightsize/coding").json()[
+            "rightsize"
+        ]
+    assert meta["difficulty"] == "hard" and meta["quality_floor_pct"] == 50
+    with pytest.raises(ValueError):
+        P.ProxySettings(quality_floor=1.5)
+
+
+def agent_turn(client: TestClient, step: str, model: str = "rightsize/coding"):
+    """One step of an agent conversation: same system prompt and first request, a different latest message."""
+    messages = [
+        {"role": "system", "content": "You are a coding agent."},
+        {"role": "user", "content": CODING_PROMPT},
+        {"role": "assistant", "content": "Looking at the code."},
+        {"role": "user", "content": step},
+    ]
+    return client.post("/v1/chat/completions", json={"model": model, "messages": messages})
+
+
+def test_session_affinity_keeps_the_model_while_it_qualifies(candidates):
+    upstream = PricedUpstream()
+    with forward_client(candidates, upstream, max_ttft=None, objective="carbon") as client:
+        first = agent_turn(client, "Read utils.py").json()["rightsize"]
+        second = agent_turn(client, "Now fix the bug").json()["rightsize"]
+        other = chat(client, "Write a polite email to reschedule the meeting").json()["rightsize"]
+        # A model that stops qualifying (here: refused upstream and cooling down) ends the affinity.
+        client.app.state.engine.cool_down(first["model"])
+        third = agent_turn(client, "Run the tests").json()["rightsize"]
+    assert first["session_affinity"] is False
+    assert second["session_affinity"] is True and second["model"] == first["model"]
+    assert other["session_affinity"] is False
+    assert third["model"] != first["model"]
+
+
+def test_session_key_ignores_later_turns():
+    base = [{"role": "system", "content": "s"}, {"role": "user", "content": "task"}]
+    later = base + [{"role": "assistant", "content": "ok"}, {"role": "user", "content": "next"}]
+    assert P.session_key(base) == P.session_key(later)
+    assert P.session_key([{"role": "user", "content": "another task"}]) != P.session_key(base)
+    assert P.session_key([{"role": "system", "content": "s"}]) is None

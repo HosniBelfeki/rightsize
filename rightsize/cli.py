@@ -246,6 +246,8 @@ def cmd_serve(args: argparse.Namespace) -> int:
         env["RIGHTSIZE_OBJECTIVE"] = args.objective
     if args.budget is not None:
         env["RIGHTSIZE_BUDGET_USD"] = str(args.budget)
+    if args.floor is not None:
+        env["RIGHTSIZE_QUALITY_FLOOR"] = str(args.floor)
     try:
         settings = ProxySettings.from_env(env)
     except ValueError as exc:
@@ -261,6 +263,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
     # Show routing decisions (task, difficulty, model, saving); prompts are never logged.
     logging.getLogger("rightsize.proxy").setLevel(logging.INFO)
     budget = f", budget ${settings.budget_usd:.2f}" if settings.budget_usd else ""
+    budget += f", floor {settings.quality_floor:.0%}" if settings.quality_floor else ""
     print(
         f"RightSize proxy ({settings.mode}, objective {settings.objective}{budget}) on "
         f"http://{args.host}:{args.port}/v1  model: rightsize/auto"
@@ -327,6 +330,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="what to minimise among qualifying models (default: balanced, carbon and dollars together)",
     )
     p.add_argument("--budget", type=float, help="stop forwarding once this many USD have been spent")
+    p.add_argument(
+        "--floor",
+        type=float,
+        help="quality floor for every request, 0 to 1 (default: by difficulty, 0.8 easy, 0.9 medium, 0.95 hard)",
+    )
     p.add_argument("--env-file", default=".env", help="file with variables such as AI_GATEWAY_API_KEY (default: .env)")
     p.set_defaults(func=cmd_serve)
     return parser

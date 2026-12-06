@@ -24,6 +24,7 @@ estimated dollar cost of the request against its carbon footprint. Quality and l
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import hmac
 import json
 import logging
@@ -67,6 +68,9 @@ COOLDOWN_STATUS = {400, 403, 404}
 COOLDOWN_S = 3600
 OBJECTIVES = ("balanced", "carbon", "cost")
 CHARS_PER_TOKEN = 4  # rough size of a token, used to estimate the input tokens of a request
+# A conversation keeps its model while it still qualifies: switching mid-session loses the provider's prompt cache,
+# which makes every following step of a coding agent more expensive.
+AFFINITY_TTL_S = 1800
 # Dataset company -> model creator slug used by gateways ("creator/model").
 CREATORS = {
     "OpenAI": "openai",
@@ -109,6 +113,7 @@ class ProxySettings:
     max_body_mb: float = DEFAULT_MAX_BODY_MB
     objective: str = "balanced"
     budget_usd: float | None = None
+    quality_floor: float | None = None
 
     def __post_init__(self) -> None:
         if self.mode not in {"dry-run", "forward"}:
@@ -125,6 +130,8 @@ class ProxySettings:
             raise ValueError(f"objective must be one of {list(OBJECTIVES)}")
         if self.budget_usd is not None and self.budget_usd <= 0:
             raise ValueError("budget_usd must be positive")
+        if self.quality_floor is not None and not 0 < self.quality_floor <= 1:
+            raise ValueError("quality_floor must be between 0 and 1")
         self.upstream_url = self.upstream_url.rstrip("/")
 
     @property
@@ -138,8 +145,8 @@ class ProxySettings:
         ``AI_GATEWAY_API_KEY`` (upstream key), ``RIGHTSIZE_PROXY_MODE`` (``dry-run`` or ``forward``; default: forward
         when a key is set), ``RIGHTSIZE_UPSTREAM_URL``, ``RIGHTSIZE_PROXY_TOKEN``, ``RIGHTSIZE_METRIC``,
         ``RIGHTSIZE_PLANNING_MODE``, ``RIGHTSIZE_MAX_TTFT`` (0 = no cap), ``RIGHTSIZE_TIMEOUT_S`` and
-        ``RIGHTSIZE_MAX_BODY_MB``, ``RIGHTSIZE_OBJECTIVE`` (``balanced``, ``carbon`` or ``cost``) and
-        ``RIGHTSIZE_BUDGET_USD``.
+        ``RIGHTSIZE_MAX_BODY_MB``, ``RIGHTSIZE_OBJECTIVE`` (``balanced``, ``carbon`` or ``cost``),
+        ``RIGHTSIZE_BUDGET_USD`` and ``RIGHTSIZE_QUALITY_FLOOR`` (overrides the difficulty-based floor).
         """
         env = dict(os.environ) if env is None else env
         key = env.get("AI_GATEWAY_API_KEY") or None
@@ -156,6 +163,7 @@ class ProxySettings:
             max_body_mb=float(env.get("RIGHTSIZE_MAX_BODY_MB", DEFAULT_MAX_BODY_MB)),
             objective=env.get("RIGHTSIZE_OBJECTIVE", "balanced"),
             budget_usd=float(env["RIGHTSIZE_BUDGET_USD"]) if env.get("RIGHTSIZE_BUDGET_USD") else None,
+            quality_floor=float(env["RIGHTSIZE_QUALITY_FLOOR"]) if env.get("RIGHTSIZE_QUALITY_FLOOR") else None,
         )
 
 
@@ -226,6 +234,22 @@ def estimate_tokens(body: dict, length: str) -> tuple[int, int]:
     return max(1, size // CHARS_PER_TOKEN), C.LENGTH_TOKENS[length]
 
 
+def session_key(messages: list) -> str | None:
+    """Stable identifier of a conversation: a hash of its system prompt and first user message (never stored as text)."""
+
+    def text_of(message: dict) -> str:
+        content = message.get("content")
+        if isinstance(content, list):
+            return " ".join(p.get("text", "") for p in content if isinstance(p, dict))
+        return content if isinstance(content, str) else ""
+
+    system = next((text_of(m) for m in messages if isinstance(m, dict) and m.get("role") == "system"), "")
+    first_user = next((text_of(m) for m in messages if isinstance(m, dict) and m.get("role") == "user"), None)
+    if first_user is None:
+        return None
+    return hashlib.sha256(f"{system[:4000]}\x00{first_user[:4000]}".encode()).hexdigest()[:24]
+
+
 def _token_limit(body: dict) -> int | None:
     limit = body.get("max_completion_tokens") or body.get("max_tokens")
     if isinstance(limit, int) and not isinstance(limit, bool) and limit > 0:
@@ -275,6 +299,8 @@ class Decision:
     objective: str = "carbon"
     est_cost_usd: float | None = None
     baseline_cost_usd: float | None = None
+    session: str | None = None
+    sticky: bool = False
 
     def switch_to(self, alternative: dict, failed: list[str]) -> Decision:
         """The same decision served by the next-greenest qualifying model."""
@@ -310,6 +336,7 @@ class Decision:
             "est_cost_usd": None if self.est_cost_usd is None else round(self.est_cost_usd, 6),
             "baseline_est_cost_usd": None if self.baseline_cost_usd is None else round(self.baseline_cost_usd, 6),
             "cost_savings_pct": None if self.cost_savings is None else round(self.cost_savings * 100, 1),
+            "session_affinity": self.sticky,
         }
 
     def headers(self) -> dict[str, str]:
@@ -333,6 +360,19 @@ class RoutingEngine:
         self._mapping_at = 0.0
         self._cooldown: dict[str, float] = {}
         self._prices: dict[str, tuple[float, float]] = {}
+        self._affinity: dict[str, tuple[str, float]] = {}
+
+    def remember(self, session: str | None, model: str) -> None:
+        """Keep ``model`` for this conversation (see AFFINITY_TTL_S)."""
+        if session:
+            self._affinity[session] = (model, time.monotonic() + AFFINITY_TTL_S)
+            if len(self._affinity) > 10_000:  # bound memory: drop expired entries
+                now = time.monotonic()
+                self._affinity = {k: v for k, v in self._affinity.items() if v[1] > now}
+
+    def preferred(self, session: str | None) -> str | None:
+        entry = self._affinity.get(session) if session else None
+        return entry[0] if entry and entry[1] > time.monotonic() else None
 
     def cool_down(self, model: str) -> None:
         """Skip a model the upstream refused, for COOLDOWN_S seconds."""
@@ -378,7 +418,8 @@ class RoutingEngine:
         limit = _token_limit(body)
         if limit is not None and limit < THINKING_MIN_TOKENS:
             cand = cand[~thinking_models(cand)]
-        constraints = O.Constraints(quality_floor=route.quality_floor, max_ttft=self.settings.max_ttft)
+        floor = self.settings.quality_floor or route.quality_floor
+        constraints = O.Constraints(quality_floor=floor, max_ttft=self.settings.max_ttft)
         rec = O.recommend(cand, task, constraints, self.settings.metric, self.settings.planning_mode)
         if rec.choice is None:
             raise ProxyError(422, "No available model meets the quality floor and latency limit for this request.")
@@ -405,7 +446,13 @@ class RoutingEngine:
             feasible = feasible.sort_values(["score", "impact"], na_position="last")
         else:
             objective = "carbon"  # no prices (dry run, or the upstream publishes none): rank by footprint only
+        session = session_key(body.get("messages", []))
+        keep = self.preferred(session)
+        sticky = keep is not None and keep in set(feasible[C.MODEL])
+        if sticky:
+            feasible = pd.concat([feasible[feasible[C.MODEL] == keep], feasible[feasible[C.MODEL] != keep]])
         choice = feasible.iloc[0]
+        self.remember(session, choice[C.MODEL])
 
         def effort_of(row: pd.Series) -> str | None:
             return row.get("effort") if isinstance(row.get("effort"), str) else None
@@ -428,7 +475,7 @@ class RoutingEngine:
             task=task,
             difficulty=route.difficulty,
             length=length,
-            quality_floor=route.quality_floor,
+            quality_floor=floor,
             model=choice[C.MODEL],
             baseline=rec.baseline[C.MODEL],
             upstream_model=mapping.get(choice[C.MODEL]),
@@ -441,6 +488,8 @@ class RoutingEngine:
             objective=objective,
             est_cost_usd=as_cost(choice["est_cost"]),
             baseline_cost_usd=as_cost(baseline_cost),
+            session=session,
+            sticky=sticky,
         )
 
 
@@ -615,10 +664,11 @@ def create_app(
             prompt = _prompt_text(body["messages"])
             decision = await asyncio.to_thread(engine.decide, prompt, body, None if forced == "auto" else forced)
             log.info(
-                "routed task=%s difficulty=%s model=%s carbon_savings=%.0f%% est_cost=%s",
+                "routed task=%s difficulty=%s model=%s%s carbon_savings=%.0f%% est_cost=%s",
                 decision.task,
                 decision.difficulty,
                 decision.model,
+                " (same model as earlier in this conversation)" if decision.sticky else "",
                 decision.savings * 100,
                 "n/a" if decision.est_cost_usd is None else f"${decision.est_cost_usd:.4f}",
             )
@@ -679,6 +729,8 @@ def create_app(
             for model, status in failed:
                 if status in COOLDOWN_STATUS:
                     engine.cool_down(model)
+            if served is not None and failed:
+                engine.remember(served.session, served.model)
         headers = served.headers() if served else {}
 
         streaming = upstream.headers.get("content-type", "").startswith("text/event-stream")
