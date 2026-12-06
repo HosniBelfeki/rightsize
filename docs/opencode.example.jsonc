@@ -1,15 +1,17 @@
 // OpenCode configuration that sends every request through the RightSize routing proxy.
+// It uses the "provider" block, which OpenCode 1.x requires and newer releases still read (they also accept a
+// "providers" block). Tested with OpenCode 1.17 through the proxy, including file edits with tools.
 // Copy this file to opencode.jsonc in your project, start the proxy with
 // `python -m rightsize serve --floor 0.8 --budget 2` (agent quality floor 80%, stop after $2),
 // then run `opencode` and pick a RightSize model with /models (or use `opencode run -m rightsize/agentic "..."`).
 {
   "$schema": "https://opencode.ai/config.json",
   "model": "rightsize/agentic",
-  "providers": {
+  "provider": {
     "rightsize": {
+      "npm": "@ai-sdk/openai-compatible",
       "name": "RightSize",
-      "package": "@opencode/ai/providers/openai-compatible",
-      "settings": {
+      "options": {
         "baseURL": "http://127.0.0.1:8787/v1",
         // The proxy ignores this value unless RIGHTSIZE_PROXY_TOKEN is set; then put the same token here.
         "apiKey": "local"
@@ -17,23 +19,23 @@
       "models": {
         // Coding agent work: quality scored on Terminal-Bench Hard and tau2-Bench.
         "agentic": {
-          "modelID": "rightsize/agentic",
+          "id": "rightsize/agentic",
           "name": "RightSize agents (greenest qualifying model)",
-          "capabilities": { "tools": true, "input": ["text"], "output": ["text"] },
+          "tool_call": true,
           "limit": { "context": 128000, "output": 16000 }
         },
         // Code questions and edits: quality scored on LiveCodeBench and SciCode.
         "coding": {
-          "modelID": "rightsize/coding",
+          "id": "rightsize/coding",
           "name": "RightSize coding",
-          "capabilities": { "tools": true, "input": ["text"], "output": ["text"] },
+          "tool_call": true,
           "limit": { "context": 128000, "output": 16000 }
         },
         // Let the router detect the task from each request.
         "auto": {
-          "modelID": "rightsize/auto",
+          "id": "rightsize/auto",
           "name": "RightSize auto",
-          "capabilities": { "tools": true, "input": ["text"], "output": ["text"] },
+          "tool_call": true,
           "limit": { "context": 128000, "output": 16000 }
         }
       }
