@@ -21,7 +21,9 @@ if str(ROOT) not in sys.path:
 
 from rightsize import config as C  # noqa: E402
 from rightsize import data as D  # noqa: E402
+from rightsize import ecolabel as E  # noqa: E402
 from rightsize import optimizer as O  # noqa: E402
+from rightsize import report as RP  # noqa: E402
 from rightsize import router, service  # noqa: E402
 from rightsize.backtest import POLICY_LABELS  # noqa: E402
 
@@ -56,6 +58,8 @@ st.markdown(
       .rs-pill {{display: inline-block; padding: .1rem .55rem; border-radius: 999px; background: #e7f6ee; color: {GREEN};
                 font-size: .8rem; font-weight: 600; margin-right: .3rem;}}
       .rs-note {{color: #5d6b65; font-size: .85rem;}}
+      .rs-label {{display: inline-block; min-width: 1.7rem; text-align: center; font-weight: 700; border-radius: 6px;
+                 padding: .05rem .45rem; margin-left: .45rem; font-size: 1.05rem; vertical-align: middle;}}
       div[data-testid="stMetricValue"] {{color: {DARK};}}
     </style>
     """,
@@ -98,6 +102,21 @@ def load_results() -> dict:
 @st.cache_data(show_spinner="Scoring models...")
 def candidates(length: str) -> pd.DataFrame:
     return service.latest_candidates(length, load_data())
+
+
+@st.cache_data(show_spinner=False)
+def eco_table(length: str, task: str, mode: str) -> pd.DataFrame:
+    """Eco-label A-E of every model of the latest snapshot for one task (cross-efficiency DEA)."""
+    return E.eco_labels(candidates(length), task, mode)
+
+
+def label_badge(letter: str | None) -> str:
+    if not isinstance(letter, str) or letter not in E.LABEL_COLORS:
+        return ""
+    return (
+        f'<span class="rs-label" title="Eco-label for this task" style="background:{E.LABEL_COLORS[letter]};'
+        f'color:{E.LABEL_TEXT[letter]}">{letter}</span>'
+    )
 
 
 @st.cache_data
@@ -273,10 +292,20 @@ with tab_rec:
         st.warning("No model meets these limits. Allow more providers or a longer wait.")
     else:
         ch, bl = rec.choice, rec.baseline
+        eco = eco_table(length, task, mode)
+        labels = eco.set_index(C.MODEL)["label"]
         with left:
-            card("Recommended", ch[C.MODEL], f"{ch[C.COMPANY]} on {ch[C.HOST]} · first token in {ch[C.TTFT]:.1f} s")
+            card(
+                "Recommended",
+                ch[C.MODEL] + label_badge(labels.get(ch[C.MODEL])),
+                f"{ch[C.COMPANY]} on {ch[C.HOST]} · first token in {ch[C.TTFT]:.1f} s",
+            )
             st.write("")
-            card("Instead of", bl[C.MODEL], f"best usable model for this task · first token in {bl[C.TTFT]:.1f} s")
+            card(
+                "Instead of",
+                bl[C.MODEL] + label_badge(labels.get(bl[C.MODEL])),
+                f"best usable model for this task · first token in {bl[C.TTFT]:.1f} s",
+            )
             st.write("")
             c1, c2 = st.columns(2)
             c1.metric(f"{C.IMPACTS[metric]['label']} avoided", f"{rec.savings * 100:.0f}%")
@@ -383,6 +412,7 @@ with tab_rec:
         table = pd.DataFrame(
             {
                 "Model": show[C.MODEL],
+                "Eco-label": show[C.MODEL].map(labels).fillna("–"),
                 "Provider": show[C.COMPANY],
                 "Quality vs best": (show["quality_vs_best"] * 100).round(1).astype(str) + "%",
                 f"Expected ({C.IMPACTS[metric]['unit']})": show["impact_p50"].round(4),
@@ -395,6 +425,54 @@ with tab_rec:
             }
         )
         st.dataframe(table, hide_index=True, **FULL_WIDTH)
+
+        with st.expander("Eco-label: every model graded from A to E for this task", expanded=True):
+            st.caption(
+                "Like an appliance energy label. Each model turns energy, carbon and water per query into quality on "
+                f"this task ({', '.join(C.TASKS[task].benchmarks)}). A cross-efficiency Data Envelopment Analysis "
+                "(the method of the 'How Hungry is AI?' benchmark) scores how much quality each model delivers for its "
+                "footprint, judged with every other model's weights. A = top 20% of models, E = bottom 20%. "
+                "Only the challenge dataset is used."
+            )
+            counts = eco["label"].value_counts()
+            st.markdown(
+                " ".join(f"{label_badge(letter)} {counts.get(letter, 0)} models" for letter in E.LABELS),
+                unsafe_allow_html=True,
+            )
+            top = eco.head(15).iloc[::-1]
+            fig_eco = px.bar(
+                top,
+                x="eco_score",
+                y=C.MODEL,
+                orientation="h",
+                color="label",
+                color_discrete_map=E.LABEL_COLORS,
+                category_orders={"label": E.LABELS},
+                text=top["label"],
+                hover_data={"quality": ":.1f", "energy_wh": ":.3f", "eco_score": ":.1f", "label": False},
+                labels={"eco_score": "Eco-efficiency score (0 to 100)", C.MODEL: "", "label": "Label"},
+            )
+            fig_eco.update_layout(
+                height=440, margin=dict(l=10, r=10, t=10, b=10), plot_bgcolor="white", showlegend=False
+            )
+            fig_eco.update_traces(textangle=0, textposition="inside", insidetextanchor="end", textfont_size=13)
+            fig_eco.update_yaxes(categoryorder="array", categoryarray=top[C.MODEL].tolist())
+            fig_eco.update_xaxes(gridcolor="#eef2f0")
+            st.plotly_chart(fig_eco, **FULL_WIDTH)
+            st.dataframe(
+                pd.DataFrame(
+                    {
+                        "Label": eco["label"],
+                        "Model": eco[C.MODEL],
+                        "Eco-score": eco["eco_score"].round(1),
+                        f"{C.TASKS[task].label} score": eco["quality"].round(1),
+                        "Energy per query (Wh)": eco["energy_wh"].round(3),
+                    }
+                ),
+                hide_index=True,
+                height=260,
+                **FULL_WIDTH,
+            )
 
         with st.expander("Reasoning effort: same model, different thinking budgets"):
             family = cand[cand["base_model"] == ch["base_model"]]
@@ -418,19 +496,18 @@ with tab_rec:
             )
 
         with st.expander("Answer length: same model, shorter answers"):
-            latest = df_all[(df_all[C.DATE] == latest_date) & (df_all[C.MODEL] == ch[C.MODEL])].copy()
-            if latest.empty:
+            profile = O.length_profile(df_all, ch[C.MODEL], latest_date, metric)
+            if profile.empty:
                 st.caption("No length breakdown is available for this model in the latest snapshot.")
             else:
-                latest["order"] = latest[C.LENGTH].map(C.LENGTH_ORDER.index)
-                latest = latest.sort_values("order")
-                latest["impact"] = O.impact(latest.assign(energy_p50=latest[C.ENERGY]), metric, "expected")
-                latest["label"] = latest[C.LENGTH] + " (" + latest[C.TOKENS].astype(int).map("{:,}".format) + " tokens)"
+                profile["label"] = (
+                    profile[C.LENGTH] + " (" + profile["tokens"].astype(int).map("{:,}".format) + " tokens)"
+                )
                 fig3 = px.bar(
-                    latest,
+                    profile,
                     x="label",
                     y="impact",
-                    text=latest["impact"].map(lambda v: f"{v:.2f}"),
+                    text=profile["impact"].map(lambda v: f"{v:.2f}"),
                     labels={
                         "impact": f"{C.IMPACTS[metric]['label']} per query ({C.IMPACTS[metric]['unit']})",
                         "label": "",
@@ -439,9 +516,16 @@ with tab_rec:
                 )
                 fig3.update_layout(height=300, margin=dict(l=10, r=10, t=10, b=10), plot_bgcolor="white")
                 st.plotly_chart(fig3, **FULL_WIDTH)
+                extra = O.shorter_answer_saving(profile, length)
+                if length != "Short" and extra is not None:
+                    st.success(
+                        f"Asking {ch[C.MODEL]} for Short answers (300 tokens) instead of {length} avoids "
+                        f"{extra * 100:.0f}% more {C.IMPACTS[metric]['label'].lower()} per query."
+                    )
                 st.caption(
                     f"{ch[C.MODEL]} in the latest snapshot. Asking for concise answers or setting a maximum output length "
-                    "is a second lever, on top of choosing the model and its reasoning effort."
+                    "is a second lever, on top of choosing the model and its reasoning effort. Reasoning models gain "
+                    "less, because their hidden thinking tokens do not shrink with the answer."
                 )
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -568,6 +652,44 @@ with tab_team:
                 f"Monthly footprint: {fmt_impact(monthly_plan, metric)} with this plan vs {fmt_impact(monthly_base, metric)} with the best model for every task."
             )
 
+            st.markdown("##### Footprint report")
+            st.caption(
+                "A file to attach to sustainability reporting or AI Act energy documentation: carbon, energy and "
+                "water per month and per year against the best-model baseline, and the traffic split per task."
+            )
+            report_settings = {
+                "Data snapshot": f"{latest_date:%d %b %Y} (master_environmental_dataset.csv)",
+                "Generated": pd.Timestamp.now().strftime("%d %b %Y %H:%M"),
+                "Footprint minimised": C.IMPACTS[metric]["label"],
+                "Planning mode": "Robust (DriftGuard P90)" if mode == "robust" else "Expected (latest value)",
+                "Answer length": f"{length} ({C.LENGTH_TOKENS[length]:,} output tokens)",
+                "Max wait for the first token": f"{max_ttft} s",
+                "Allowed providers": ", ".join(companies) if companies else "none",
+                "Imputed benchmark scores": "excluded" if exclude_imputed else "allowed",
+                "Requests per month": f"{volume:,}",
+                "Footprint budget": f"{budget_share:.0%} of the best-model plan",
+                "Task mix": ", ".join(f"{C.TASKS[k].label} {v}%" for k, v in mix.items() if v > 0),
+            }
+            team_report = RP.build_team_report(
+                cand, mix, plan, int(volume), team_constraints, metric, mode, report_settings, equivalence_factors()
+            )
+            r1, r2 = st.columns(2)
+            r1.download_button(
+                "Download report (PDF)",
+                RP.to_pdf(team_report),
+                file_name="rightsize-footprint-report.pdf",
+                mime="application/pdf",
+                type="primary",
+                **FULL_WIDTH,
+            )
+            r2.download_button(
+                "Download data (CSV)",
+                RP.to_csv(team_report),
+                file_name="rightsize-footprint-report.csv",
+                mime="text/csv",
+                **FULL_WIDTH,
+            )
+
 # ----------------------------------------------------------------------------------------------------------------------
 # Tab 3: gateway demo
 # ----------------------------------------------------------------------------------------------------------------------
@@ -601,25 +723,74 @@ with tab_gateway:
             unsafe_allow_html=True,
         )
 
+    d1, d2, d3 = st.columns(3)
+    g_diff = d1.selectbox(
+        "Detected difficulty",
+        C.DIFFICULTY_ORDER,
+        index=C.DIFFICULTY_ORDER.index(decision.difficulty),
+        format_func=str.capitalize,
+        help="Easy requests do not need the best model; hard ones stay close to it. You can override it.",
+    )
+    g_floor = C.DIFFICULTY_FLOOR[g_diff]
+    d2.metric("Quality floor applied", f"{g_floor:.0%}", help="Share of the best usable model's score to keep.")
+    d3.caption("Floors: easy 80%, medium 90%, hard 95% of the best usable model.")
+    if decision.difficulty_matches:
+        d3.markdown(
+            " ".join(f'<span class="rs-pill">{w}</span>' for w in decision.difficulty_matches[:5]),
+            unsafe_allow_html=True,
+        )
+
     g_cand = candidates(g_len)
     g_rec = O.recommend(
-        g_cand, g_task, O.Constraints(0.9, float(max_ttft), companies, exclude_imputed=exclude_imputed), metric, mode
+        g_cand,
+        g_task,
+        O.Constraints(g_floor, float(max_ttft), companies, exclude_imputed=exclude_imputed),
+        metric,
+        mode,
     )
     if g_rec.choice is not None:
         if "saved" not in st.session_state:
             st.session_state.saved, st.session_state.requests = 0.0, 0
+        g_labels = eco_table(g_len, g_task, mode).set_index(C.MODEL)["label"]
+        choice_impact = float(g_rec.choice["impact"])
+        base_impact = float(g_rec.baseline["impact"])
+
+        g_profile = O.length_profile(df_all, g_rec.choice[C.MODEL], latest_date, metric)
+        extra = O.shorter_answer_saving(g_profile, g_len)
+        short_tip = False
+        if g_len != "Short" and extra is not None and extra > 0.005:
+            short_tip = st.toggle(
+                f"Also ask for a short answer (about 300 tokens): {extra * 100:.0f}% less on this model",
+                value=False,
+                help="Answer length is a second lever on top of the model choice. Values from the same model's Short row.",
+            )
+        if short_tip:
+            choice_impact *= 1 - extra
+
+        total_saving = 1 - choice_impact / base_impact if base_impact > 0 else 0.0
         a, b, c = st.columns(3)
-        with a:
-            card("Route to", g_rec.choice[C.MODEL], f"{g_rec.choice[C.COMPANY]} on {g_rec.choice[C.HOST]}")
-        with b:
-            card("Instead of", g_rec.baseline[C.MODEL], "best usable model for this task")
+        a.markdown(
+            f'<div class="rs-card"><h4>Route to</h4><div class="big">{g_rec.choice[C.MODEL]}'
+            f"{label_badge(g_labels.get(g_rec.choice[C.MODEL]))}</div>"
+            f'<div class="sub">{"short answer" if short_tip else g_len.lower() + " answer"}</div></div>',
+            unsafe_allow_html=True,
+        )
+        b.markdown(
+            f'<div class="rs-card"><h4>Instead of</h4><div class="big">{g_rec.baseline[C.MODEL]}'
+            f"{label_badge(g_labels.get(g_rec.baseline[C.MODEL]))}</div>"
+            f'<div class="sub">best usable model, {g_len.lower()} answer</div></div>',
+            unsafe_allow_html=True,
+        )
         c.metric(
             f"{C.IMPACTS[metric]['label']} avoided",
-            f"{g_rec.savings * 100:.0f}%",
-            f"{fmt_impact(g_rec.baseline['impact'] - g_rec.choice['impact'], metric)} on this request",
+            f"{total_saving * 100:.0f}%",
+            f"{fmt_impact(base_impact - choice_impact, metric)} on this request",
         )
+        if short_tip:
+            st.markdown("Instruction added to the request:")
+            st.code("Answer concisely, in 150 words or fewer.", language=None)
         if st.button("Send request (simulate)", type="primary"):
-            st.session_state.saved += float(g_rec.baseline["impact"] - g_rec.choice["impact"])
+            st.session_state.saved += float(base_impact - choice_impact)
             st.session_state.requests += 1
         st.caption(
             f"Session: {st.session_state.requests} simulated requests, {fmt_impact(st.session_state.saved, metric)} avoided."
@@ -790,7 +961,7 @@ with tab_data:
     st.markdown(
         f"""
 **Data quality finding.** From **{pd.Timestamp(dq.get("frozen_from", latest_date)):%d %B %Y}** onwards, every model's footprint stays identical
-from one snapshot to the next, and no snapshot exists between mid-July and late October 2026. RightSize detects this automatically
+from one snapshot to the next, although daily snapshots continue until November 2026. RightSize detects this automatically
 (`rightsize.data.detect_frozen_start`), trains and evaluates only on the fresh period, and uses the latest snapshot for current recommendations.
 
 **Method in four steps**
@@ -799,6 +970,8 @@ from one snapshot to the next, and no snapshot exists between mid-July and late 
 2. **Score quality per task**: each task maps to benchmarks (for example Coding: LiveCodeBench and SciCode). Missing scores are filled by an iterative Bayesian-ridge imputer fitted within the same snapshot, because the Intelligence Index was re-scaled during the period.
 3. **Price the risk**: DriftGuard, a gradient-boosted quantile model with normalised split-conformal calibration, gives each model a P90 bound on next week's energy per query. Carbon and water follow from host factors (grid carbon intensity, WUE, PUE).
 4. **Decide**: per task, the lowest-impact model above the quality floor and under the latency cap; per team, a linear programme that maximises quality under a budget.
+5. **Eco-label A to E**: a cross-efficiency Data Envelopment Analysis turns energy, carbon and water per query into a quality-per-footprint score for each task; models are graded in fifths (A = top 20%).
+6. **Gateway**: the router detects the task, the answer length and the difficulty of a request; the quality floor follows the difficulty (easy 80%, medium 90%, hard 95%), and a short-answer option shows the extra saving from asking for 300 tokens.
 
 **Limitations.** Footprints are modelled estimates, not meter readings. Benchmarks approximate real task quality. Part of the difference between models comes from the host's grid, not from the model itself. The router is a keyword heuristic.
 
