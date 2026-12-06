@@ -324,7 +324,6 @@ with tab_rec:
 
         with right:
             pool = rec.ranked.copy()
-            pool["uncertainty"] = pool["impact"] * pool["energy_cv"]
             pool["status"] = np.where(pool["feasible"], "Meets quality floor", "Below quality floor")
             pool.loc[pool[C.MODEL] == ch[C.MODEL], "status"] = "Recommended"
             pool.loc[pool[C.MODEL] == bl[C.MODEL], "status"] = "Baseline (best model)"
@@ -340,14 +339,12 @@ with tab_rec:
                 y="quality",
                 color="status",
                 color_discrete_map=colors,
-                error_x="uncertainty",
                 log_x=True,
                 hover_name=C.MODEL,
                 hover_data={
                     C.COMPANY: True,
                     C.TTFT: ":.1f",
                     "impact": ":.3f",
-                    "uncertainty": ":.3f",
                     "quality": ":.1f",
                     "status": False,
                 },
@@ -374,9 +371,6 @@ with tab_rec:
                 annotation_position="bottom left",
             )
             fig.update_traces(marker=dict(size=11, line=dict(width=0.5, color="white")), selector=dict(mode="markers"))
-            fig.update_traces(
-                error_x=dict(thickness=1, width=0, color="rgba(90,107,101,0.35)"), selector=dict(mode="markers")
-            )
             # Draw the two highlighted models last and larger, so they are never hidden behind other points.
             for row, color, label in ((bl, "#d93025", "Best model"), (ch, GREEN, "Recommended")):
                 fig.add_trace(
@@ -399,13 +393,12 @@ with tab_rec:
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, title_text=""),
                 plot_bgcolor="white",
             )
-            fig.update_xaxes(gridcolor="#eef2f0")
+            # Clean log-scale ticks (1-2-5 steps) instead of Plotly's default minor labels.
+            lo, hi = pool["impact"].min(), pool["impact"].max()
+            ticks = [m * 10.0**e for e in range(-4, 4) for m in (1, 2, 5) if lo / 1.5 <= m * 10.0**e <= hi * 1.5]
+            fig.update_xaxes(gridcolor="#eef2f0", tickvals=ticks, ticktext=[f"{t:g}" for t in ticks])
             fig.update_yaxes(gridcolor="#eef2f0")
             st.plotly_chart(fig, **FULL_WIDTH)
-            st.caption(
-                "Horizontal bars: ±1 standard deviation of the dataset's own estimate for each model "
-                "(its uncertainty columns). Wide bars mean the footprint is poorly known."
-            )
 
         st.markdown("##### Options that meet your limits")
         show = rec.ranked[rec.ranked["feasible"]].head(10)
