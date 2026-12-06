@@ -56,15 +56,15 @@ flowchart LR
 3. **Price the risk** (`rightsize/forecast.py`): **DriftGuard** predicts a calibrated P90 bound on each model's footprint for the next week (gradient-boosted quantile regression with normalised split-conformal calibration, refit every 4 weeks).
 4. **Account for uncertainty** (`rightsize/optimizer.py`): the dataset gives a standard deviation for every estimate, from 4% to 59% of the mean depending on the model. It is shown as error bars in the app, and the **cautious** mode widens DriftGuard's bound by it, so poorly known footprints are penalised as well as volatile ones.
 5. **Decide** (`rightsize/optimizer.py`): per task, the lowest-impact model above the quality floor and under the latency cap; per team, a linear programme (SciPy HiGHS) that maximises quality under a footprint budget.
-6. **Label** (`rightsize/ecolabel.py`): every model gets an energy-style **eco-label from A to E** per task. The score is the cross-efficiency of a DEA model (quality out, energy, carbon and water in), and the grade is its fifth of the ranking.
+6. **Label** (`rightsize/ecolabel.py`): every model that meets the quality floor gets an energy-style **eco-label from A to E** per task; the others are marked "below floor". The score is the cross-efficiency of a DEA model (quality out, energy, carbon and water in), and the grade is its fifth of the ranking.
 7. **Report** (`rightsize/report.py`): a team plan becomes a downloadable **PDF or CSV footprint report** (monthly and yearly carbon, energy and water against the best-model baseline, and the traffic split).
 
 ### New in this version
 
 | Feature | Where | What it does |
 |---|---|---|
-| **Eco-label A to E** | Recommend tab, gateway cards | Grades every model for the chosen task like an appliance energy label: A is the most quality per unit of footprint, E the least (cross-efficiency DEA, 11 models per grade on the latest snapshot). |
-| **Quality floor by difficulty** | Gateway demo | The router also rates a request easy, medium or hard (English and French cues, request length). Easy requests need 80% of the best model's quality, medium 90%, hard 95%, so small models answer simple questions and large ones keep the hard work. The user can override the difficulty. |
+| **Eco-label A to E** | Recommend tab, gateway cards | Grades the models that meet the quality floor for the chosen task, like an appliance energy label: A delivers the most quality per unit of footprint, E the least (cross-efficiency DEA). Cheaper models below the floor are marked "below floor" rather than graded, so a weak model never earns an A just for being cheap. |
+| **Quality floor by difficulty** | Gateway demo | The router also rates a request easy, medium or hard (English and French cues, request length). Easy requests need 80% of the best model's quality, medium 90%, hard 95%, so small models answer simple questions and large ones keep the hard work. The user can override the difficulty. Measured on the held-out prompts: 57.5% exactly right, 100% within one level, and no hard request rated easy. |
 | **Short-answer lever** | Recommend tab, gateway demo | Shows how much a short answer (about 300 tokens) saves on the chosen model, from the dataset's per-length rows, and gives the instruction to add to the prompt. Reasoning models save less because their hidden reasoning tokens dominate. |
 | **Footprint report** | Team plan tab | Download the plan as a PDF for sustainability or internal reporting, or as a CSV for a spreadsheet. Figures are modelled estimates, labelled as such. |
 
@@ -76,13 +76,13 @@ Full details: [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
 |---|---|---|
 | **DriftGuard** (risk model) | P90 bound on next week's energy per query, per model and answer length | Out-of-sample from 15 Jan 2026, refit every 4 weeks. Coverage is about the same for stable, medium and volatile models (around 87%), while a constant safety margin swings from about 94% on stable models to about 82% on volatile ones. |
 | **Quality imputer** | Fills missing benchmark scores from the other benchmarks of the same snapshot | 15% of known scores hidden, 30 repeats: 6.7 points mean error vs 15.7 for a column average. |
-| **Router** | Detects task, answer length and difficulty from a prompt (English and French) | Transparent keyword scorer with no inference cost. **97.5%** correct on 80 held-out prompts never used for tuning (English 98%, French 95%). |
+| **Router** | Detects task, answer length and difficulty from a prompt (English and French) | Transparent keyword scorer with no inference cost. **97.5%** correct on 80 held-out prompts never used for tuning (English 98%, French 95%). Difficulty: 57.5% exact, 100% within one level. |
 
 An honest finding: no model beat the latest observed value as a *point* forecast of next week's footprint (the series behave close to a random walk). DriftGuard therefore models the *risk* instead of the mean.
 
 ### Data quality finding
 
-From **19 May 2026** onwards, every model's footprint is identical from one snapshot to the next, although daily snapshots continue until November 2026. RightSize detects this automatically (`detect_frozen_start`), trains and evaluates only on fresh data (10 Sep 2025 to 18 May 2026), and uses the latest snapshot for current recommendations. Without this check, any forecasting model would look perfect on the frozen months.
+From **19 May 2026** onwards, every model's footprint is identical from one snapshot to the next, although daily snapshots continue until November 2026 (from mid-July to late October they contain almost only Long answers). RightSize detects this automatically (`detect_frozen_start`), trains and evaluates only on fresh data (10 Sep 2025 to 18 May 2026), and uses the latest snapshot for current recommendations. Without this check, any forecasting model would look perfect on the frozen months.
 
 ## The app
 

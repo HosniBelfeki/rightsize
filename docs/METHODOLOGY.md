@@ -21,7 +21,7 @@ RightSize targets a **decision**: which model configuration to use for which tas
 - **Empty columns**: "Chatbot Arena" is empty throughout and is dropped.
 - **Derived columns**: base model and reasoning effort (from names such as "GPT-5 mini (high)"), context window in thousands of tokens, size rank.
 - **Impact factors**: in the dataset, carbon is energy times the grid carbon intensity (CIF), and total water is energy times (WUE site / PUE + WUE source). A unit test checks these identities on every row, so one energy forecast gives all three impacts.
-- **Frozen period**: from 19 May 2026, per-query values no longer change between snapshots, although daily snapshots continue until November 2026. `detect_frozen_start` finds the first date after which fewer than 20% of series change, ignoring one-off corrections. Training and evaluation use the fresh period only (10 Sep 2025 to 18 May 2026). Current recommendations use the latest snapshot.
+- **Frozen period**: from 19 May 2026, per-query values no longer change between snapshots, although daily snapshots continue until November 2026; from mid-July to late October they contain almost only Long answers. `detect_frozen_start` finds the first date after which fewer than 20% of series change, ignoring one-off corrections. Training and evaluation use the fresh period only (10 Sep 2025 to 18 May 2026). Current recommendations use the latest snapshot.
 
 ## 3. Quality per task (`rightsize/quality.py`)
 
@@ -89,11 +89,13 @@ A transparent keyword scorer in English and French assigns a prompt to a task an
 
 **Difficulty.** The router also rates each request easy, medium or hard from English and French cues ("prove", "step by step", "trade-offs", "démontrer" for hard; "what is", "translate", "qui a" for easy) and its length (over 250 words counts as hard; 12 words or fewer with no hard cue leans easy). Maths, reasoning, agentic and long-document requests are never rated easy. The difficulty sets the quality floor: 80% of the best usable model's score for easy, 90% for medium and 95% for hard (`config.DIFFICULTY_FLOOR`).
 
+**Difficulty evaluation.** Every prompt of both evaluation sets also carries a difficulty label, written before the estimator was run on them; the estimator was not tuned afterwards. On the held-out set it is exactly right for 57.5% of prompts and within one level for 100%, and it never rates a hard request as easy. Most errors fall back to medium: 20 of 33 easy prompts are rated medium (a missed saving) and 13 of 18 hard prompts are rated medium (a 90% floor instead of 95%). Users can override the difficulty in the app.
+
 **Short answers.** For the chosen model, `optimizer.length_profile` reads the dataset's rows for each answer length (Short to Extra Long) on the latest snapshot, and `shorter_answer_saving` gives the saving of asking for a short answer. The gateway then adds a one-line instruction ("Answer concisely, in 150 words or fewer.") to the request.
 
 ## 9. Eco-label (`rightsize/ecolabel.py`)
 
-For one task, each candidate model is a decision-making unit with one output (its task quality score) and three inputs (energy, carbon and water per query, or their DriftGuard P90 in robust mode). Each column is scaled to a mean of 1. A CCR multiplier linear programme gives every model the weights most favourable to it; the cross-efficiency score then averages how every model looks under every other model's weights, which separates the many models that would all score 1 under plain CCR. Scores are ranked and split into fifths: A (top 20%) to E (bottom 20%). The label is relative to the models in the dataset for that task.
+Only models whose task score reaches the quality floor (90% of the best score by default, the user's floor in the app) are graded; the others are marked "below floor". Without this rule, a model with 17% of the best coding score earned an A on the latest snapshot simply for being cheap. For one task, each eligible model is a decision-making unit with one output (its task quality score) and three inputs (energy, carbon and water per query). Each column is scaled to a mean of 1. A CCR multiplier linear programme gives every model the weights most favourable to it; the cross-efficiency score then averages how every model looks under every other model's weights, which separates the many models that would all score 1 under plain CCR. Scores are ranked and the rank position r of n eligible models maps to label floor((r - 1) x 5 / n): fifths for large groups, and the best eligible model always gets an A. Inputs follow the selected planning mode (expected, robust or cautious). The label is relative to the models in the dataset for that task.
 
 ## 10. Footprint report (`rightsize/report.py`)
 
