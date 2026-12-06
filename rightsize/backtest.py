@@ -11,6 +11,8 @@ Policies
 * ``static``: RightSize's choice on the first week, never updated (falls back to ``best`` if the model disappears).
 * ``rightsize``: RightSize refreshed weekly, ranking by the latest footprint (P50).
 * ``rightsize_robust``: RightSize refreshed weekly, ranking by DriftGuard's P90 bound.
+* ``rightsize_cautious``: as above, with the bound widened by the dataset's estimate uncertainty. The backtest scores
+  choices on the dataset's own estimates, so it shows the cost of this extra caution, not its benefit.
 * ``oracle``: the greenest model meeting the quality floor, chosen with hindsight (an upper bound, not a policy).
 """
 
@@ -34,6 +36,7 @@ POLICY_LABELS = {
     "static": "RightSize, chosen once",
     "rightsize": "RightSize, weekly (latest value)",
     "rightsize_robust": "RightSize, weekly (DriftGuard P90)",
+    "rightsize_cautious": "RightSize, weekly (cautious)",
     "oracle": "Hindsight oracle (upper bound)",
 }
 
@@ -90,6 +93,7 @@ def run(live: pd.DataFrame, cfg: BacktestConfig | None = None, feats: pd.DataFra
         for task in cfg.tasks:
             exp = O.recommend(cand, task, constraints, cfg.metric, "expected")
             rob = O.recommend(cand, task, constraints, cfg.metric, "robust")
+            cau = O.recommend(cand, task, constraints, cfg.metric, "cautious")
             if exp.baseline is None:
                 continue
             ranked = exp.ranked.set_index(C.MODEL)
@@ -100,6 +104,7 @@ def run(live: pd.DataFrame, cfg: BacktestConfig | None = None, feats: pd.DataFra
                 else exp.baseline[C.MODEL],
                 "rightsize": exp.choice[C.MODEL],
                 "rightsize_robust": rob.choice[C.MODEL],
+                "rightsize_cautious": cau.choice[C.MODEL],
             }
             if task not in static_choice:
                 static_choice[task] = exp.choice[C.MODEL]
@@ -118,7 +123,9 @@ def run(live: pd.DataFrame, cfg: BacktestConfig | None = None, feats: pd.DataFra
             for policy, model in picks.items():
                 row = by_model.loc[model]
                 factor = _factor(row, cfg.metric)
-                predicted = {"rightsize_robust": row["energy_p90"]}.get(policy, row["energy_p50"]) * factor
+                predicted = {"rightsize_robust": row["energy_p90"], "rightsize_cautious": row["energy_cautious"]}.get(
+                    policy, row["energy_p50"]
+                ) * factor
                 real = realized.get(model, np.nan) * factor
                 records.append(
                     {

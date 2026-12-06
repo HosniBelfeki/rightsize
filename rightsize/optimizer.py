@@ -7,6 +7,13 @@ Two decisions are supported:
   ``max_ttft`` seconds. The baseline is that best usable model, which is what most users pick by default.
 * ``team_plan``: for a mix of tasks, the traffic split that maximises quality under a footprint budget, solved as a
   linear program with SciPy's HiGHS solver. Sweeping the budget gives the quality/footprint Pareto frontier.
+
+Three planning modes rank models by a different energy figure:
+
+* ``expected``: the latest estimate (P50).
+* ``robust``: DriftGuard's P90 bound, which covers how much the footprint may move over the next week.
+* ``cautious``: the robust bound widened by the dataset's own uncertainty on each estimate (its ``Std`` columns),
+  so a model whose footprint is poorly known is penalised as well as one whose footprint swings.
 """
 
 from __future__ import annotations
@@ -23,7 +30,29 @@ from rightsize import data as D
 from rightsize import quality as Q
 from rightsize.forecast import DriftGuard, latest_rows
 
-MODES = {"expected": "energy_p50", "robust": "energy_p90"}
+MODES = {"expected": "energy_p50", "robust": "energy_p90", "cautious": "energy_cautious"}
+MODE_LABELS = {
+    "expected": "Expected (latest estimate)",
+    "robust": "Robust (DriftGuard P90)",
+    "cautious": "Cautious (DriftGuard P90 + estimate uncertainty)",
+}
+# One-sided 90% quantile of a standard normal distribution.
+Z90 = 1.2816
+
+
+def add_uncertainty(cand: pd.DataFrame) -> pd.DataFrame:
+    """Add the dataset's relative uncertainty and the cautious energy bound to a candidate table.
+
+    ``energy_cv`` is the dataset's standard deviation divided by its mean for each model (it is the same for energy,
+    carbon and water, which are proportional). The cautious bound multiplies DriftGuard's P90 by (1 + Z90 * cv): it
+    covers both the week-to-week drift and the uncertainty of today's estimate, and is deliberately conservative.
+    """
+    std = cand[C.ENERGY_STD] if C.ENERGY_STD in cand else pd.Series(0.0, index=cand.index)
+    cv = (std / cand["energy_p50"]).replace([np.inf, -np.inf], np.nan).fillna(0.0).clip(lower=0.0)
+    cand["energy_cv"] = cv
+    cand["energy_std"] = cand["energy_p50"] * cv
+    cand["energy_cautious"] = cand["energy_p90"] * (1 + Z90 * cv)
+    return cand
 
 
 def build_candidates(
@@ -35,10 +64,10 @@ def build_candidates(
     risk_ratio: pd.Series | None = None,
     default_margin: float = 0.13,
 ) -> pd.DataFrame:
-    """One row per model available at ``date`` with quality scores and P50/P90 energy per query.
+    """One row per model available at ``date`` with quality scores and P50, P90 and cautious energy per query.
 
     P90 comes from ``guard`` applied to ``feats`` when given, otherwise from a precomputed ``risk_ratio`` (P90/P50 by
-    model), otherwise from a constant ``default_margin``.
+    model), otherwise from a constant ``default_margin``. See ``add_uncertainty`` for the cautious bound.
     """
     snap = D.snapshot(df, date, length)
     if snap.empty:
@@ -57,11 +86,11 @@ def build_candidates(
     elif risk_ratio is not None:
         mapped = cand[C.MODEL].map(risk_ratio)
         cand["energy_p90"] = np.where(mapped.notna(), cand["energy_p50"] * mapped, cand["energy_p90"])
-    return cand
+    return add_uncertainty(cand)
 
 
 def impact(cand: pd.DataFrame, metric: str = "carbon", mode: str = "expected") -> pd.Series:
-    """Per-query impact (gCO2e, Wh or mL) from the P50 or P90 energy."""
+    """Per-query impact (gCO2e, Wh or mL) for a planning mode (see ``MODES``)."""
     if metric not in C.IMPACTS:
         raise ValueError(f"Unknown impact metric {metric!r}; choose from {list(C.IMPACTS)}")
     if mode not in MODES:
@@ -140,6 +169,8 @@ def recommend(
     pool["impact"] = impact(pool, metric, mode)
     pool["impact_p50"] = impact(pool, metric, "expected")
     pool["impact_p90"] = impact(pool, metric, "robust")
+    pool["impact_cautious"] = impact(pool, metric, "cautious")
+    pool["impact_std"] = pool["impact_p50"] * pool["energy_cv"]
     baseline = pool.sort_values(["quality", C.TTFT], ascending=[False, True]).iloc[0]
     pool["quality_vs_best"] = pool["quality"] / baseline["quality"] if baseline["quality"] > 0 else np.nan
     pool["feasible"] = pool["quality_vs_best"] >= constraints.quality_floor - 1e-9

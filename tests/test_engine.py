@@ -116,3 +116,20 @@ def test_router(prompt, task):
 def test_router_length_hints():
     assert R.route("Give me a brief answer").length == "Short"
     assert R.route("Write a detailed, comprehensive article about solar power").length == "Long"
+
+
+def test_cautious_bound_is_above_robust(cand):
+    assert (cand["energy_cautious"] >= cand["energy_p90"]).all()
+    np.testing.assert_allclose(cand["energy_cv"], 0.3, rtol=1e-9)  # fixture: std = 30% of the mean
+
+
+def test_cautious_mode_penalises_uncertain_estimates(cand):
+    cand = cand.copy()
+    # Make the greenest qualifying coding model ("Mid") very uncertain: the cautious mode should move away from it.
+    mid = cand[C.MODEL] == "Mid"
+    cand.loc[mid, "energy_cv"] = 3.0
+    cand.loc[mid, "energy_cautious"] = cand.loc[mid, "energy_p90"] * (1 + O.Z90 * 3.0)
+    expected = O.recommend(cand, "coding", O.Constraints(0.9, 30), "energy", "expected")
+    cautious = O.recommend(cand, "coding", O.Constraints(0.9, 30), "energy", "cautious")
+    assert expected.choice[C.MODEL] == "Mid"
+    assert cautious.choice[C.MODEL] != "Mid"
